@@ -192,6 +192,7 @@ var Jornada = (function () {
     var dow = dowDe(fecha);
     var descanso = emp && emp.descanso && emp.descanso.length ? emp.descanso : null;
     var esDescanso = descanso ? descanso.indexOf(dow) >= 0 : false;
+    var eventual = !!emp && !(emp.horarios && emp.horarios.length) && !descanso && !num(emp.diasSemana);
     var r = { fecha: fecha, st: '', h: 0, entrada: '', salida: '', presenciaMin: 0, desayunoMin: 0, comidaMin: 0,
       retardoMin: 0, extraMin: 0, horario: '', sitios: [], avisos: [] };
     var ss = sesionesDelDia || [];
@@ -199,6 +200,7 @@ var Jornada = (function () {
     if (!ss.length) {
       r.sinChecadas = true;
       if (esDescanso) r.st = 'D';
+      else if (eventual) { /* sin horario ni días por semana: viene solo cuando se necesita */ }
       else if (cfg.sinChecadaEsFalta) { r.st = 'F'; r.avisos.push('Sin checadas: se marcó falta'); }
       else r.avisos.push(descanso ? 'Sin checadas' : 'Sin checadas (¿descanso, permiso o falta?)');
       return r;
@@ -230,7 +232,7 @@ var Jornada = (function () {
     r.st = esDescanso ? 'DT' : 'V';
 
     if (!H) {
-      push(r.avisos, 'Sin horario: no se calcularon retardo ni horas extra');
+      if (!eventual) push(r.avisos, 'Sin horario: no se calcularon retardo ni horas extra');
       return r;
     }
     if (entMin !== null && entMin - H.ent > cfg.toleranciaMin) {
