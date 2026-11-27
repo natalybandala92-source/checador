@@ -1,5 +1,5 @@
 /* Guardado en el teléfono y envío al servidor. Lo usan la página y el service worker. */
-var APP_VERSION = '1.0.0';
+var APP_VERSION = '1.0.1';
 var HPVStore = (function () {
   'use strict';
   var NOMBRE = 'checador-hpv', VER = 1;

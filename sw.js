@@ -1,4 +1,4 @@
-/* Service worker del Checador HPV: hace que la app abra sin internet y manda las checadas pendientes. */
+/* Service worker del Checador HPV: hace que la app abra sin internet y manda las checadas pendientes. (v1.0.1) */
 importScripts('store.js');
 var CACHE = 'checador-hpv-' + APP_VERSION;
 var ARCHIVOS = ['./', 'index.html', 'app.js', 'store.js', 'jornada.js', 'config.js', 'manifest.webmanifest',
@@ -6,7 +6,7 @@ var ARCHIVOS = ['./', 'index.html', 'app.js', 'store.js', 'jornada.js', 'config.
   'fonts/oswald-500.woff2', 'fonts/oswald-600.woff2', 'fonts/opensans-400.woff2', 'fonts/opensans-600.woff2', 'fonts/opensans-700.woff2'];
 
 self.addEventListener('install', function (e) {
-  e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(ARCHIVOS); }).then(function () { return self.skipWaiting(); }));
+  e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(ARCHIVOS.map(function (u) { return new Request(u, { cache: 'reload' }); })); }).then(function () { return self.skipWaiting(); }));
 });
 
 self.addEventListener('activate', function (e) {

@@ -92,6 +92,11 @@ input{font:600 34px/1 Oswald,sans-serif;letter-spacing:.3em;text-align:center;wi
 .paso{display:flex;gap:12px;align-items:center;border:1.5px solid var(--linea);border-radius:14px;padding:12px 14px}
 .paso p{flex:1}.paso .hecho{color:var(--ok);font-weight:700;white-space:nowrap}
 .paso .btn{min-height:52px;font-size:18px;padding:8px 14px}
+.contenido.sin{padding:0}
+.pasos{margin:0;padding-left:24px;display:grid;gap:10px;font-size:17px}
+.pasos .ico{width:22px;height:22px;vertical-align:-5px;color:var(--azul)}
+.codigo-grande{font:600 52px/1 Oswald,sans-serif;letter-spacing:.18em;text-align:center;color:var(--navy);background:var(--cielo);border-radius:14px;padding:16px 8px;font-variant-numeric:tabular-nums}
+.nota{color:var(--gris);font-size:14px}
 
 .cubre{position:fixed;inset:0;background:rgba(10,16,40,.72);display:grid;place-items:center;z-index:20;padding:24px}
 .caja{background:#fff;border-radius:20px;padding:22px;max-width:420px;width:100%;text-align:center;display:grid;gap:12px}
@@ -116,11 +121,26 @@ input{font:600 34px/1 Oswald,sans-serif;letter-spacing:.3em;text-align:center;wi
   </header>
   <div class="contenido">
     <h1 id="vTitulo">Vincula este teléfono</h1>
-    <p id="vTxt">R.H. te da un código de 6 números con un código QR. Escanéalo con la cámara o escribe el código aquí.</p>
-    <label for="codigo">Código</label>
-    <input id="codigo" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" placeholder="000000">
-    <button id="btnVincular" class="btn primario">Vincular</button>
-    <p id="vErr" class="error" role="alert"></p>
+    <div id="vForm" class="contenido sin">
+      <p id="vTxt">Escribe el código de 6 números que te dio R.H.</p>
+      <label for="codigo">Código</label>
+      <input id="codigo" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" placeholder="000000">
+      <button id="btnVincular" class="btn primario">Vincular</button>
+      <p id="vErr" class="error" role="alert"></p>
+    </div>
+    <div id="vIos" class="contenido sin" hidden>
+      <p>En iPhone el checador funciona desde un ícono en tu pantalla de inicio. Ponlo así:</p>
+      <ol class="pasos">
+        <li>Toca <b>Compartir</b> <svg class="ico" viewBox="0 0 24 24" aria-label="(cuadro con flecha hacia arriba)"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5M5 11v9h14v-9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg> abajo en Safari. Si no lo ves, toca primero <b>•••</b>.</li>
+        <li>Elige <b>Agregar a inicio</b> y toca <b>Agregar</b>.</li>
+        <li>Abre el ícono <b>Checador</b> y escribe tu código<span id="vIosSin"> de 6 números que te dio R.H.</span><span id="vIosCon">:</span></li>
+      </ol>
+      <div id="vIosCodigo" class="codigo-grande" aria-label="Tu código"></div>
+      <button id="btnCopiarCod" class="btn sec">Copiar código</button>
+      <p class="nota">El código sirve una sola vez. Escríbelo en el ícono, no aquí en Safari.</p>
+      <button id="btnAquiIos" class="link">Prefiero usarlo aquí en Safari (sin avisos de descanso)</button>
+    </div>
+    <p class="pie" id="vVer"></p>
   </div>
 </section>
 
@@ -169,7 +189,7 @@ input{font:600 34px/1 Oswald,sans-serif;letter-spacing:.3em;text-align:center;wi
 <section id="pRevocado" hidden>
   <div class="contenido">
     <h1>Este teléfono ya no está vinculado</h1>
-    <p>Pídele a R.H. un código nuevo y escanéalo con la cámara. Lo que checaste y no se mandó sigue guardado aquí.</p>
+    <p>Pídele a R.H. un código nuevo y escríbelo aquí. Lo que checaste y no se mandó sigue guardado en el teléfono.</p>
     <button id="btnOtroCodigo" class="btn primario">Escribir un código nuevo</button>
   </div>
 </section>

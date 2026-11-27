@@ -4,7 +4,7 @@
   var $ = function (s) { return document.querySelector(s); };
   var ETQ = { E: 'Entrada', DI: 'Salí a desayunar', DF: 'Regresé del desayuno', CI: 'Salí a comer', CF: 'Regresé de comer', L: 'Llegué a otro lugar', S: 'Salida' };
   var cfg = null, lista = [], pos = null, posErr = null, watchId = null, instalarEvt = null, actx = null;
-  var alertado = {}, confirmaSalida = 0, ocupado = false, servidorPendiente = '', recargar = false;
+  var alertado = {}, confirmaSalida = 0, ocupado = false, servidorPendiente = '', recargar = false, aquiEnSafari = false;
 
   /* ---------- Formatos ---------- */
   function partes(ms) { var d = new Date(ms), h = d.getHours(); return { hm: (h % 12 || 12) + ':' + String(d.getMinutes()).padStart(2, '0'), ap: h < 12 ? 'a. m.' : 'p. m.' }; }
@@ -291,21 +291,36 @@
   }
   function describirTel() { var m = navigator.userAgent.match(/\(([^)]+)\)/); return (m ? m[1] : navigator.userAgent).slice(0, 110); }
 
+  function esIOS() { return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+  function esApp() { return navigator.standalone === true || !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches); }
+
   function mostrarVincular(h) {
     mostrar('pVincular');
     servidorPendiente = (h && h.s) || (cfg && cfg.servidor) || ((window.CHECADOR_CONFIG || {}).servidor || '');
     if (h && h.v) $('#codigo').value = h.v;
+    $('#vVer').textContent = 'Versión ' + APP_VERSION;
+    // En iPhone, Safari y el ícono de inicio guardan todo por separado: se vincula desde el ícono
+    var ios = esIOS() && !esApp() && !aquiEnSafari;
+    $('#vIos').hidden = !ios; $('#vForm').hidden = ios;
+    $('#vTitulo').textContent = ios ? 'Primero ponlo en tu inicio' : 'Vincula este teléfono';
+    if (ios) {
+      var c = $('#codigo').value.replace(/\D/g, '');
+      $('#vIosCodigo').textContent = c; $('#vIosCodigo').hidden = !c; $('#btnCopiarCod').hidden = !c;
+      $('#vIosSin').hidden = !!c; $('#vIosCon').hidden = !c;
+      return;
+    }
     var txt = $('#vTxt');
     if (cfg && cfg.token && cfg.perfil) txt.textContent = 'Este teléfono está a nombre de ' + cfg.perfil.nombre + '. Si vinculas este código, quedará a nombre de la persona del código.';
     else if (h && h.v) txt.textContent = 'Tu código ya está escrito. Toca Vincular.';
-    if (!servidorPendiente) txt.textContent = 'Escanea con la cámara el código QR que te da R.H.; así el teléfono sabe a dónde mandar tus checadas.';
+    else txt.textContent = 'Escribe el código de 6 números que te dio R.H.';
+    if (!servidorPendiente) txt.textContent = 'Abre el enlace que te mandó R.H. o escanea su código QR con la cámara.';
   }
 
   async function vincular() {
     var err = $('#vErr'), btn = $('#btnVincular'), codigo = $('#codigo').value.replace(/\D/g, '');
     err.textContent = '';
     if (codigo.length !== 6) { err.textContent = 'El código tiene 6 números.'; return; }
-    if (!servidorPendiente) { err.textContent = 'Escanea el código QR que te dio R.H. Trae la dirección para mandar tus checadas.'; return; }
+    if (!servidorPendiente) { err.textContent = 'Abre el enlace que te mandó R.H.; trae la dirección para mandar tus checadas.'; return; }
     if (!navigator.onLine) { err.textContent = 'Para vincular hace falta internet una sola vez. Conéctate a wifi o datos.'; return; }
     btn.disabled = true; btn.textContent = 'Vinculando…';
     try {
@@ -395,6 +410,12 @@
     await HPVStore.del('cfg'); location.reload();
   });
   $('#btnOtroCodigo').addEventListener('click', function () { mostrarVincular({}); });
+  $('#btnAquiIos').addEventListener('click', function () { aquiEnSafari = true; mostrarVincular({ v: $('#codigo').value, s: servidorPendiente }); });
+  $('#btnCopiarCod').addEventListener('click', function () {
+    var c = $('#vIosCodigo').textContent, apunta = function () { toast('Apúntalo: ' + c, 6000); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(c).then(function () { toast('Código copiado. Ahora pon el ícono en tu inicio.', 4000); }, apunta);
+    else apunta();
+  });
   window.addEventListener('online', function () { pintarPill(); enviarYa(); refrescarPerfil(); });
   window.addEventListener('offline', function () { pintarPill(); });
   window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); instalarEvt = e; if (!$('#pPermisos').hidden) $('#pasoInstalar').hidden = false; });
@@ -409,7 +430,15 @@
     var tenia = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.register('sw.js').catch(function () {});
     navigator.serviceWorker.addEventListener('message', function (e) { if (e.data && e.data.tipo === 'enviado') despues(e.data.r); });
-    navigator.serviceWorker.addEventListener('controllerchange', function () { if (tenia) recargar = true; });
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (!tenia) return;
+      // Llegó una versión nueva: si no está checando, se recarga ya (sin perder el código escrito)
+      if ($('#pPrincipal').hidden && $('#pPermisos').hidden) {
+        var c = $('#codigo').value.replace(/\D/g, '');
+        if (!$('#pVincular').hidden && c) history.replaceState(null, '', location.pathname + '#v=' + c + (servidorPendiente ? '&s=' + encodeURIComponent(servidorPendiente) : ''));
+        location.reload();
+      } else recargar = true;
+    });
   }
   tick(); setInterval(tick, 1000);
   (async function () {
