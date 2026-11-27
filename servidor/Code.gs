@@ -197,6 +197,7 @@ var Jornada = (function () {
     var ss = sesionesDelDia || [];
 
     if (!ss.length) {
+      r.sinChecadas = true;
       if (esDescanso) r.st = 'D';
       else if (cfg.sinChecadaEsFalta) { r.st = 'F'; r.avisos.push('Sin checadas: se marcó falta'); }
       else r.avisos.push(descanso ? 'Sin checadas' : 'Sin checadas (¿descanso, permiso o falta?)');
@@ -272,6 +273,21 @@ var Jornada = (function () {
     ss.forEach(function (s) { (porFecha[s.fecha] = porFecha[s.fecha] || []).push(s); });
     var dias = fechas.map(function (f) { return dia(f, porFecha[f], emp, cfg); });
     var avisos = [];
+    // Descansos variables (por ejemplo 5 x 2 según la ocupación del hotel): sin días fijos,
+    // los días sin checadas cuentan como su descanso hasta completar los que le tocan.
+    var fijos = emp && emp.descanso && emp.descanso.length;
+    var tocan = num(emp && emp.diasSemana) ? Math.max(0, 7 - num(emp.diasSemana)) : 0;
+    if (!fijos && tocan) {
+      var libres = dias.filter(function (d) { return d.sinChecadas; });
+      if (libres.length && libres.length <= tocan) {
+        libres.forEach(function (d) { d.st = 'D'; d.avisos = []; });
+      } else if (libres.length > tocan) {
+        libres.forEach(function (d) {
+          d.avisos = ['Sin checadas: ' + libres.length + ' días sin checar y solo le tocan ' + tocan + ' de descanso'];
+          if (cfg.sinChecadaEsFalta) d.avisos.push('Se marcó falta; cambia a descanso los que sí fueron su descanso');
+        });
+      }
+    }
     var trabajados = dias.filter(function (d) { return d.st && d.st !== 'D' && d.st !== 'F'; }).length;
     var porSemana = num(emp && emp.diasSemana);
     if (porSemana && trabajados > porSemana && !(emp.descanso && emp.descanso.length)) {
