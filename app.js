@@ -316,6 +316,13 @@
     if (!servidorPendiente) txt.textContent = 'Abre el enlace que te mandó R.H. o escanea su código QR con la cámara.';
   }
 
+  // Borra del teléfono todas las checadas guardadas (ya se mandaron o se apartaron antes)
+  async function borrarChecadas() {
+    var viejas = await HPVStore.todas();
+    await new Promise(function (res) { var r = indexedDB.open('checador-hpv'); r.onsuccess = function () { var d = r.result, t = d.transaction('checadas', 'readwrite'); viejas.forEach(function (c) { t.objectStore('checadas').delete(c.id); }); t.oncomplete = function () { d.close(); res(); }; t.onerror = function () { d.close(); res(); }; }; r.onerror = function () { res(); }; });
+    lista = [];
+  }
+
   async function vincular() {
     var err = $('#vErr'), btn = $('#btnVincular'), codigo = $('#codigo').value.replace(/\D/g, '');
     err.textContent = '';
@@ -331,8 +338,7 @@
         // Era de otra persona: lo que no se mandó se aparta para no mezclarlo
         var pend = await HPVStore.pendientes();
         if (pend.length) await HPVStore.set('apartadas-' + antes.perfil.clave, { token: antes.token, servidor: antes.servidor, checadas: pend });
-        var viejas = await HPVStore.todas();
-        await new Promise(function (res) { var r = indexedDB.open('checador-hpv'); r.onsuccess = function () { var d = r.result, t = d.transaction('checadas', 'readwrite'); viejas.forEach(function (c) { t.objectStore('checadas').delete(c.id); }); t.oncomplete = function () { d.close(); res(); }; t.onerror = function () { d.close(); res(); }; }; r.onerror = function () { res(); }; });
+        await borrarChecadas();
       }
       cfg = { token: j.token, servidor: servidorPendiente, perfil: j.perfil, perfilEn: Date.now(), vinculado: Date.now() };
       if (j.serverTime) cfg.reloj = { desfaseMin: Math.round((Date.now() - j.serverTime) / 60000), en: Date.now() };
@@ -406,8 +412,11 @@
   $('#btnEnviar').addEventListener('click', function () { $('#pMas').hidden = true; if (!navigator.onLine) toast('Sin señal. Se manda solo cuando vuelva.'); else enviarYa(); });
   $('#btnDesvincular').addEventListener('click', async function () {
     var pend = lista.filter(function (c) { return !c.enviada; }).length;
-    if (!window.confirm('¿Desvincular este teléfono?' + (pend ? ' Hay ' + pend + ' checadas sin mandar y se perderían.' : '') + ' Para volver a usarlo necesitarás un código nuevo de R.H.')) return;
-    await HPVStore.del('cfg'); location.reload();
+    if (!window.confirm('¿Desvincular este teléfono?' + (pend ? ' Hay ' + pend + ' checadas sin mandar; se guardan aparte en el teléfono.' : '') + ' Para volver a usarlo necesitarás un código nuevo de R.H.')) return;
+    // Lo que no se mandó se aparta (no se mezcla con la siguiente persona) y la tarjeta queda limpia
+    var pendientes = lista.filter(function (c) { return !c.enviada; });
+    if (pendientes.length && cfg && cfg.perfil) await HPVStore.set('apartadas-' + cfg.perfil.clave, { token: cfg.token, servidor: cfg.servidor, checadas: pendientes });
+    await borrarChecadas(); await HPVStore.del('cfg'); location.reload();
   });
   $('#btnOtroCodigo').addEventListener('click', function () { mostrarVincular({}); });
   $('#btnAquiIos').addEventListener('click', function () { aquiEnSafari = true; mostrarVincular({ v: $('#codigo').value, s: servidorPendiente }); });
