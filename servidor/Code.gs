@@ -803,22 +803,26 @@ function htmlVincular_(personas) {
   return '<!DOCTYPE html><html><head><base target="_top"><meta charset="utf-8">' +
   '<style>body{font:15px/1.45 Arial,sans-serif;color:#1b2440;margin:0;padding:4px 6px}label{font-weight:bold;display:block;margin:8px 0 4px}' +
   'select,button{font:inherit;width:100%;padding:10px;border-radius:8px;border:1px solid #b9c3dc}button{background:#152362;color:#fff;border:0;margin-top:10px;cursor:pointer}' +
-  'button:disabled{opacity:.6}.code{font:bold 44px/1 Arial;letter-spacing:6px;color:#152362;text-align:center;margin:14px 0 4px}.muted{color:#5b6684;font-size:13px}' +
-  '#qr{display:flex;justify-content:center;margin:12px 0}#qr img,#qr canvas{width:220px;height:220px}.err{color:#b3261e}ol{padding-left:20px;margin:8px 0}' +
-  '.link{word-break:break-all;font-size:12px;background:#f1f4fb;padding:8px;border-radius:6px}</style>' +
+  'button:disabled{opacity:.6}button.sec{background:#e8eef8;color:#152362}.code{font:bold 44px/1 Arial;letter-spacing:6px;color:#152362;text-align:center;margin:14px 0 4px}.muted{color:#5b6684;font-size:13px}' +
+  '#qr{display:flex;justify-content:center;margin:12px 0}#qr img,#qr canvas{width:220px;height:220px}.err{color:#b3261e}ol{padding-left:20px;margin:8px 0}li{margin:4px 0}' +
+  'h3{font-size:14px;margin:16px 0 6px}textarea{width:100%;box-sizing:border-box;font:13px/1.4 Arial,sans-serif;padding:8px;border:1px solid #b9c3dc;border-radius:8px;height:170px;resize:vertical}</style>' +
   '<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script></head><body>' +
   '<label for="p">¿De quién es el teléfono?</label><select id="p"></select>' +
   '<button id="go">Generar código</button><div id="out"></div>' +
   '<script>var P=' + datos + ';var s=document.getElementById("p");' +
   'P.forEach(function(x){var o=document.createElement("option");o.value=x.clave;o.textContent=x.nombre+" · "+x.equipo;s.appendChild(o);});' +
   'function txt(t,c){var e=document.createElement(t);if(c)e.className=c;return e;}' +
+  'function msg(r){var n=r.nombre.split(" ")[0];return "Hola "+n+", este es tu acceso al checador de Hidropool. Es personal: no lo reenvíes.\\n\\nTu código: "+r.codigo+"\\nÁbrelo aquí: "+r.link+' +
+  '"\\n\\niPhone: abre el enlace, toca Compartir → Agregar a inicio, abre el ícono Checador y escribe tu código.\\nAndroid: abre el enlace y toca Vincular.\\n\\nEl código vence el "+r.vence+".";}' +
   'document.getElementById("go").onclick=function(){var b=this;b.disabled=true;b.textContent="Generando…";' +
   'google.script.run.withSuccessHandler(function(r){b.disabled=false;b.textContent="Generar otro código";var o=document.getElementById("out");o.innerHTML="";' +
   'var c=txt("div","code");c.textContent=r.codigo;o.appendChild(c);var v=txt("div","muted");v.style.textAlign="center";v.textContent="Para "+r.nombre+" · sirve una vez, hasta el "+r.vence;o.appendChild(v);' +
   'if(r.falta){var f=txt("p","err");f.textContent=r.falta+" Sin eso el teléfono no puede vincularse con el QR.";o.appendChild(f);return;}' +
-  'var q=txt("div");q.id="qr";o.appendChild(q);try{new QRCode(q,{text:r.link,width:220,height:220,correctLevel:QRCode.CorrectLevel.M});}catch(e){q.textContent="(No cargó el QR: usa el enlace)";}' +
-  'var ol=txt("ol");["Con el teléfono de "+r.nombre+", abre la cámara y apunta al código QR.","Toca el enlace que aparece. Se abre el checador.","Toca Vincular y acepta Ubicación y Notificaciones.","En Chrome toca ⋮ → Instalar app (o Agregar a la pantalla principal)."].forEach(function(t){var li=txt("li");li.textContent=t;ol.appendChild(li);});o.appendChild(ol);' +
-  'var l=txt("div","link");l.textContent=r.link;o.appendChild(l);' +
+  'var q=txt("div");q.id="qr";o.appendChild(q);try{new QRCode(q,{text:r.link,width:220,height:220,correctLevel:QRCode.CorrectLevel.M});}catch(e){q.textContent="(No cargó el QR: usa el mensaje de abajo)";}' +
+  'var ol=txt("ol");["Con el teléfono de "+r.nombre+", abre la cámara, apunta al QR y toca el enlace que aparece.","iPhone: sigue lo que dice la pantalla (Compartir → Agregar a inicio), abre el ícono Checador y escribe el código.","Android: toca Vincular y luego ⋮ → Instalar app.","Acepta Ubicación y Avisos."].forEach(function(t){var li=txt("li");li.textContent=t;ol.appendChild(li);});o.appendChild(ol);' +
+  'var h=txt("h3");h.textContent="Para mandarlo por WhatsApp (solo a "+r.nombre+", nunca a un grupo)";o.appendChild(h);' +
+  'var m=txt("textarea");m.readOnly=true;m.value=msg(r);o.appendChild(m);' +
+  'var cb=txt("button","sec");cb.textContent="Copiar mensaje";cb.onclick=function(){m.focus();m.select();var ok=false;try{ok=document.execCommand("copy");}catch(e){}cb.textContent=ok?"Copiado ✓ Pégalo en WhatsApp":"Selecciona el mensaje y cópialo";};o.appendChild(cb);' +
   '}).withFailureHandler(function(e){b.disabled=false;b.textContent="Generar código";var o=document.getElementById("out");o.innerHTML="";var f=txt("p","err");f.textContent=e.message||String(e);o.appendChild(f);}).generarCodigo(s.value);};' +
   '</script></body></html>';
 }
