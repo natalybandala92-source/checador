@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#152362">
+<meta name="color-scheme" content="light">
+<title>Checador Hidropool</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+/* VOICE: herramienta para usar de pie, al sol y con las manos mojadas: grande, clara, sin adornos.
+   IDEA: el reloj checador de tarjeta: la hora enorme arriba y abajo la tarjeta del día con sus marcas.
+   PICTURE: la hora sobre la banda azul marino con la ola de Hidropool; la tarjeta con renglones punteados.
+   COLOUR and TYPE: azul marino #152362, azul #4B72B2 y blanco. Oswald para horas y botones, Open Sans para texto.
+   LAYOUT: una columna de teléfono; los botones grandes quedan al alcance del pulgar. */
+@font-face{font-family:Oswald;src:url(fonts/oswald-500.woff2) format('woff2');font-weight:500;font-display:swap}
+@font-face{font-family:Oswald;src:url(fonts/oswald-600.woff2) format('woff2');font-weight:600;font-display:swap}
+@font-face{font-family:'Open Sans';src:url(fonts/opensans-400.woff2) format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:'Open Sans';src:url(fonts/opensans-600.woff2) format('woff2');font-weight:600;font-display:swap}
+@font-face{font-family:'Open Sans';src:url(fonts/opensans-700.woff2) format('woff2');font-weight:700;font-display:swap}
+:root{--navy:#152362;--azul:#4B72B2;--cielo:#e8eef8;--tinta:#141b33;--gris:#5a6480;--linea:#cfd8ea;--ok:#13795b;--warn:#a85d00;--mal:#b3261e;--bg:#f4f6fb}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--tinta);font:16px/1.5 'Open Sans',system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+body{min-height:100dvh;overflow-x:clip}
+.app{max-width:520px;margin:0 auto;min-height:100dvh;display:flex;flex-direction:column;background:#fff}
+[hidden]{display:none!important}
+h1,h2{font-family:Oswald,sans-serif;font-weight:600;line-height:1.1;margin:0}
+button{font:inherit;cursor:pointer}
+
+.band{background:var(--navy);color:#fff;position:relative;padding:calc(14px + env(safe-area-inset-top)) 20px 54px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.marca{font:500 15px/1 Oswald,sans-serif;letter-spacing:.02em;opacity:.85}
+.pill{border:1.5px solid rgba(255,255,255,.45);background:transparent;color:#fff;border-radius:999px;padding:7px 12px;font-size:13px;font-weight:600;min-height:36px;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.pill i{width:9px;height:9px;border-radius:50%;background:#7fd1a8;display:inline-block}
+.pill.pend i{background:#ffc25a}.pill.off i{background:#ff8a80}
+.quien{margin:18px 0 0;font-size:17px;font-weight:600;opacity:.9}
+.reloj{font:600 clamp(76px,26vw,116px)/1 Oswald,sans-serif;letter-spacing:-.01em;margin:4px 0 0;display:flex;align-items:baseline;gap:10px;font-variant-numeric:tabular-nums}
+.reloj small{font:500 22px/1 Oswald,sans-serif;opacity:.8}
+.fecha{margin:6px 0 0;font-size:16px;opacity:.85}
+.estado{margin:14px 0 0;font-weight:600;font-size:17px;display:flex;align-items:center;gap:8px}
+.estado b{display:inline-block;width:12px;height:12px;border-radius:50%;background:#7fd1a8;flex:none}
+.estado.fuera b{background:rgba(255,255,255,.4)}.estado.pausa b{background:#ffc25a}
+.ola{position:absolute;left:0;right:0;bottom:-1px;width:100%;height:40px;display:block}
+
+main{flex:1;display:flex;flex-direction:column;gap:18px;padding:6px 18px calc(24px + env(safe-area-inset-bottom))}
+.aviso-reloj{background:#fff4e5;color:#6b3b00;border-radius:12px;padding:12px 14px;font-size:15px;font-weight:600}
+
+.descanso{border:2px solid var(--azul);border-radius:18px;padding:16px 18px;text-align:center}
+.descanso h2{font-size:18px;color:var(--azul)}
+.cuenta{font:600 64px/1.05 Oswald,sans-serif;color:var(--navy);font-variant-numeric:tabular-nums;margin:6px 0}
+.cuenta.pasado{color:var(--mal)}
+.descanso p{margin:0;color:var(--gris)}
+.barra{height:10px;border-radius:6px;background:var(--cielo);overflow:hidden;margin-top:12px}
+.barra i{display:block;height:100%;width:0;background:var(--azul);transition:width 1s linear}
+
+.acciones{display:grid;gap:12px}
+.btn{border:0;border-radius:16px;min-height:64px;padding:12px 18px;font:600 22px/1.15 Oswald,sans-serif;letter-spacing:.01em;display:flex;align-items:center;justify-content:center;gap:10px;text-align:center}
+.btn.grande{min-height:96px;font-size:30px}
+.btn.primario{background:var(--azul);color:#fff;box-shadow:0 6px 0 #34558c}
+.btn.salida{background:var(--navy);color:#fff;box-shadow:0 6px 0 #0a1238}
+.btn.sec{background:var(--cielo);color:var(--navy);box-shadow:0 4px 0 #c3cfe6}
+.btn:active{transform:translateY(4px);box-shadow:none}
+.btn:disabled{opacity:.55}
+.btn.confirma{background:#f5c04a;color:#2b2000;box-shadow:0 6px 0 #b98b1d}
+.btn:focus-visible,.pill:focus-visible,.link:focus-visible,input:focus-visible{outline:3px solid #f5c04a;outline-offset:2px}
+.duo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.lugar{margin:-4px 0 0;color:var(--gris);font-size:15px;display:flex;gap:6px;align-items:center}
+.lugar.ok{color:var(--ok)}.lugar.lejos{color:var(--warn)}
+
+.tarjeta{border:1.5px solid var(--linea);border-radius:16px;padding:14px 16px 6px;background:repeating-linear-gradient(#fff 0 47px,#eef2f9 47px 48px)}
+.tarjeta h2{font-size:18px;color:var(--navy);display:flex;justify-content:space-between;align-items:baseline}
+.tarjeta h2 span{font:600 13px 'Open Sans',sans-serif;color:var(--gris)}
+.marcas{list-style:none;margin:8px 0 0;padding:0}
+.marcas li{display:grid;grid-template-columns:5.6em minmax(0,1fr) auto;gap:10px;align-items:center;min-height:48px;padding:4px 0}
+.marcas time{font:600 20px/1 Oswald,sans-serif;color:var(--navy);white-space:nowrap}
+.marcas .que{font-weight:600}
+.marcas .donde{display:block;font-size:13px;color:var(--gris);font-weight:400}
+.marcas .donde.lejos{color:var(--warn)}
+.marcas .env{font-size:12px;color:var(--ok);white-space:nowrap}.marcas .env.no{color:var(--warn)}
+.vacio{color:var(--gris);margin:10px 0 14px}
+.pie{color:var(--gris);font-size:14px;text-align:center;margin:0}
+.link{background:none;border:0;color:var(--azul);font-weight:600;text-decoration:underline;padding:10px;min-height:44px}
+
+.contenido{padding:24px 22px;display:flex;flex-direction:column;gap:14px}
+.contenido h1{font-size:32px;color:var(--navy)}
+.contenido p{margin:0}
+label{font-weight:700}
+input{font:600 34px/1 Oswald,sans-serif;letter-spacing:.3em;text-align:center;width:100%;padding:14px;border:2px solid var(--linea);border-radius:14px;color:var(--navy)}
+.error{color:var(--mal);font-weight:600;min-height:1.5em}
+.paso{display:flex;gap:12px;align-items:center;border:1.5px solid var(--linea);border-radius:14px;padding:12px 14px}
+.paso p{flex:1}.paso .hecho{color:var(--ok);font-weight:700;white-space:nowrap}
+.paso .btn{min-height:52px;font-size:18px;padding:8px 14px}
+
+.cubre{position:fixed;inset:0;background:rgba(10,16,40,.72);display:grid;place-items:center;z-index:20;padding:24px}
+.caja{background:#fff;border-radius:20px;padding:22px;max-width:420px;width:100%;text-align:center;display:grid;gap:12px}
+.caja h2{font-size:24px;color:var(--navy)}
+.gira{width:46px;height:46px;border-radius:50%;border:5px solid var(--cielo);border-top-color:var(--azul);margin:0 auto;animation:g 1s linear infinite}
+@keyframes g{to{transform:rotate(1turn)}}
+@media (prefers-reduced-motion:reduce){.gira{animation-duration:3s}.barra i{transition:none}}
+.mas{text-align:left}.mas dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;margin:0}.mas dt{color:var(--gris)}.mas dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translate(-50%,40px);opacity:0;visibility:hidden;transition:transform .25s,opacity .25s,visibility .25s;background:var(--tinta);color:#fff;padding:12px 16px;border-radius:12px;font-weight:600;max-width:min(92vw,480px);z-index:30;text-align:center}
+#toast.on{transform:translate(-50%,0);opacity:1;visibility:visible}
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- Vincular -->
+<section id="pVincular" hidden>
+  <header class="band" style="padding-bottom:48px">
+    <div class="top"><span class="marca">Hidropool · Checador</span></div>
+    <div class="reloj" data-reloj>--:--</div>
+    <svg class="ola" viewBox="0 0 400 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 22 Q50 4 100 22 T200 22 T300 22 T400 22 V40 H0Z" fill="#4B72B2"/><path d="M0 30 Q50 16 100 30 T200 30 T300 30 T400 30 V40 H0Z" fill="#fff"/></svg>
+  </header>
+  <div class="contenido">
+    <h1 id="vTitulo">Vincula este teléfono</h1>
+    <p id="vTxt">R.H. te da un código de 6 números con un código QR. Escanéalo con la cámara o escribe el código aquí.</p>
+    <label for="codigo">Código</label>
+    <input id="codigo" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" placeholder="000000">
+    <button id="btnVincular" class="btn primario">Vincular</button>
+    <p id="vErr" class="error" role="alert"></p>
+  </div>
+</section>
+
+<!-- Permisos -->
+<section id="pPermisos" hidden>
+  <div class="contenido">
+    <h1 id="hola">¡Listo!</h1>
+    <p>Este teléfono ya checa a tu nombre. Para que funcione bien, dale estos dos permisos:</p>
+    <div class="paso"><p><b>Ubicación</b><br>Se guarda solo en el momento en que checas.</p><button id="permGps" class="btn sec">Permitir</button><span id="okGps" class="hecho" hidden>Listo ✓</span></div>
+    <div class="paso"><p><b>Avisos</b><br>Para avisarte cuando se acabe tu descanso.</p><button id="permNot" class="btn sec">Permitir</button><span id="okNot" class="hecho" hidden>Listo ✓</span></div>
+    <div class="paso" id="pasoInstalar" hidden><p><b>Ícono en la pantalla</b><br>Para abrir el checador como app.</p><button id="permInst" class="btn sec">Instalar</button></div>
+    <button id="btnEmpezar" class="btn primario grande">Empezar</button>
+  </div>
+</section>
+
+<!-- Principal -->
+<section id="pPrincipal" hidden>
+  <header class="band">
+    <div class="top"><span class="marca">Hidropool · Checador</span><button id="pill" class="pill" aria-live="polite"><i></i><span>…</span></button></div>
+    <p class="quien" id="quien"></p>
+    <div class="reloj" data-reloj aria-label="Hora actual">--:--</div>
+    <p class="fecha" id="fecha"></p>
+    <p class="estado fuera" id="estado"><b></b><span>Sin checar</span></p>
+    <svg class="ola" viewBox="0 0 400 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 22 Q50 4 100 22 T200 22 T300 22 T400 22 V40 H0Z" fill="#4B72B2"/><path d="M0 30 Q50 16 100 30 T200 30 T300 30 T400 30 V40 H0Z" fill="#fff"/></svg>
+  </header>
+  <main>
+    <p id="avisoReloj" class="aviso-reloj" hidden></p>
+    <section id="descanso" class="descanso" hidden>
+      <h2 id="dTitulo">Desayuno</h2>
+      <div class="cuenta" id="cuenta">30:00</div>
+      <p id="dTxt"></p>
+      <div class="barra"><i id="barra"></i></div>
+    </section>
+    <section class="acciones" id="acciones"></section>
+    <p id="lugar" class="lugar"></p>
+    <section class="tarjeta">
+      <h2>Hoy <span id="cuantas"></span></h2>
+      <ol class="marcas" id="marcas"></ol>
+    </section>
+    <p class="pie">Tus checadas se guardan en el teléfono aunque no haya señal y se mandan solas.</p>
+    <button id="btnMas" class="link">Más opciones</button>
+  </main>
+</section>
+
+<!-- Ya no vinculado -->
+<section id="pRevocado" hidden>
+  <div class="contenido">
+    <h1>Este teléfono ya no está vinculado</h1>
+    <p>Pídele a R.H. un código nuevo y escanéalo con la cámara. Lo que checaste y no se mandó sigue guardado aquí.</p>
+    <button id="btnOtroCodigo" class="btn primario">Escribir un código nuevo</button>
+  </div>
+</section>
+</div>
+
+<div id="espera" class="cubre" hidden><div class="caja"><div class="gira" aria-hidden="true"></div><h2 id="eTitulo">Buscando tu ubicación…</h2><p id="eTxt">Si estás bajo techo, sal un momento al aire libre.</p><button id="sinGps" class="btn sec" hidden>Guardar sin ubicación</button></div></div>
+
+<div id="pMas" class="cubre" hidden><div class="caja mas">
+  <h2>Más opciones</h2>
+  <dl id="info"></dl>
+  <button id="btnEnviar" class="btn sec">Mandar ahora</button>
+  <button id="btnInstalar" class="btn sec" hidden>Instalar como app</button>
+  <button id="btnDesvincular" class="link" style="color:var(--mal)">Desvincular este teléfono</button>
+  <button id="btnCerrarMas" class="btn primario">Cerrar</button>
+</div></div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="config.js"></script>
+<script src="jornada.js"></script>
+<script src="store.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
