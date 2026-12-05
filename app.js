@@ -83,7 +83,7 @@
       var conf = confirmaSalida > Date.now();
       acc.appendChild(mk('S', conf ? 'Toca otra vez para confirmar tu salida' : 'Registrar salida', conf ? 'confirma grande' : 'salida grande'));
     }
-    pintarLugar(); pintarTarjeta(); pintarPill(); pintarReloj(); pintarPendientes(); pintarDeshacer(); actualizarDescanso(Date.now());
+    pintarLugar(); pintarTarjeta(); pintarPill(); pintarReloj(); pintarPendientes(); pintarRecordatorio(); pintarDeshacer(); actualizarDescanso(Date.now());
   }
 
   function pintarLugar() {
@@ -261,9 +261,14 @@
     });
   }
 
-  async function checar(tipo) {
+  async function checar(tipo, extra) {
     if (ocupado) return;
-    if (tipo === 'S' && !(confirmaSalida > Date.now())) { confirmaSalida = Date.now() + 4000; render(); setTimeout(render, 4100); return; }
+    if (tipo === 'S' && !(extra && extra.listo)) {
+      if (!(confirmaSalida > Date.now())) { confirmaSalida = Date.now() + 4000; render(); setTimeout(render, 4100); return; }
+      // Antes de salir: los descansos que le tocaban y no registró
+      var falt = descansosFaltantes();
+      if (falt.length) { confirmaSalida = 0; render(); abrirDescansos(falt); return; }
+    }
     confirmaSalida = 0; ocupado = true;
     var t = Date.now();
     if (tipo === 'DI' || tipo === 'CI') prepAudio();
@@ -271,6 +276,7 @@
       var p = await ubicacionPara();
       var c = { id: nuevoId(), tipo: tipo, t: t, enviada: false, guardadaEn: Date.now() };
       if (p) { c.lat = p.lat; c.lng = p.lng; c.acc = p.acc; }
+      if (extra && extra.noTomo && extra.noTomo.length) c.noTomo = extra.noTomo;
       await HPVStore.guardar(c);
       lista.push(c); lista.sort(function (x, y) { return x.t - y.t; });
       ultimo = { id: c.id, hasta: Date.now() + 60000 };
@@ -284,6 +290,81 @@
     } catch (e) {
       toast('No se pudo guardar. Vuelve a tocar el botón.', 5000);
     } finally { ocupado = false; }
+  }
+
+  /* ---------- Descansos que no registró (se preguntan al checar la salida) ---------- */
+  function contextoDescanso() {
+    var s = sesionActual(); if (!s || !s.E) return null;
+    var ya = {}; s.eventos.forEach(function (c) { ya[c.tipo] = 1; });
+    var d = new Date(s.E.t), H = Jornada.elegirHorario(perfil().horarios, d.getHours() * 60 + d.getMinutes());
+    return { s: s, ya: ya, H: H, min: (Date.now() - s.E.t) / 60000 };
+  }
+  function descansosFaltantes() { var x = contextoDescanso(); return x ? Jornada.descansosDebidos(x.H, x.min, x.ya) : []; }
+  var NOM_DESC = { desayuno: 'tu desayuno', comida: 'tu comida', descanso: 'algún descanso' };
+  function hhmmInput(ms) { var d = new Date(ms); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
+  function abrirDescansos(falt) {
+    var x = contextoDescanso(), now = Date.now(), e0 = x.s.E.t, cinco = 5 * 60000;
+    $('#dsIntro').textContent = 'Hoy no registraste ' + falt.map(function (f) { return NOM_DESC[f.k]; }).join(' ni ') + '. Cuéntanos antes de registrar tu salida.';
+    var box = $('#dsFilas'); box.textContent = '';
+    falt.forEach(function (f) {
+      var sug = f.k === 'desayuno' ? e0 + 2 * 3600000 : e0 + (now - e0) / 2;
+      sug = Math.min(sug, now - f.dur * 60000 - cinco); sug = Math.max(sug, e0 + cinco); sug = Math.round(sug / cinco) * cinco;
+      var fs = document.createElement('fieldset'); fs.className = 'dfila'; fs.dataset.k = f.k; fs.dataset.ini = f.ini; fs.dataset.fin = f.fin;
+      var durs = [15, 30, 45, 60, 90]; if (durs.indexOf(f.dur) < 0) durs.push(f.dur); durs.sort(function (a, b) { return a - b; });
+      fs.innerHTML = '<legend>¿Tomaste ' + NOM_DESC[f.k] + '?</legend>' +
+        '<div class="sino"><button type="button" class="btn sec" data-r="si">Sí</button><button type="button" class="btn sec" data-r="no">No ' + (f.k === 'descanso' ? 'descansé' : f.k === 'comida' ? 'la tomé' : 'lo tomé') + '</button></div>' +
+        '<div class="dhora" hidden><label>¿A qué hora ' + (f.k === 'desayuno' ? 'saliste a desayunar' : f.k === 'comida' ? 'saliste a comer' : 'empezó') + '?<input type="time" value="' + hhmmInput(sug) + '"></label>' +
+        '<label>¿Cuánto duró?<select>' + durs.map(function (m) { return '<option value="' + m + '"' + (m === f.dur ? ' selected' : '') + '>' + (m < 60 ? m + ' min' : (m / 60) + ' h') + '</option>'; }).join('') + '</select></label></div>';
+      box.appendChild(fs);
+    });
+    $('#dsErr').textContent = '';
+    $('#pDescansos').hidden = false;
+  }
+  $('#dsFilas').addEventListener('click', function (ev) {
+    var b = ev.target.closest('button[data-r]'); if (!b) return;
+    var fs = b.closest('fieldset'); fs.dataset.r = b.dataset.r;
+    fs.querySelectorAll('button[data-r]').forEach(function (x) { x.classList.toggle('on', x === b); });
+    fs.querySelector('.dhora').hidden = b.dataset.r !== 'si';
+    $('#dsErr').textContent = '';
+  });
+  async function guardarDescansos() {
+    var x = contextoDescanso(), err = $('#dsErr'), now = Date.now();
+    if (!x) { $('#pDescansos').hidden = true; return; }
+    var noTomo = [], nuevos = [], fs = Array.prototype.slice.call($('#dsFilas').querySelectorAll('fieldset'));
+    for (var i = 0; i < fs.length; i++) {
+      var f = fs[i], k = f.dataset.k;
+      if (!f.dataset.r) { err.textContent = 'Contesta si tomaste ' + NOM_DESC[k] + '.'; return; }
+      if (f.dataset.r === 'no') { noTomo.push(k); continue; }
+      var v = f.querySelector('input').value, dur = +f.querySelector('select').value;
+      if (!/^\d{1,2}:\d{2}$/.test(v)) { err.textContent = 'Escribe a qué hora fue ' + NOM_DESC[k] + '.'; return; }
+      var d = new Date(now); d.setHours(+v.split(':')[0], +v.split(':')[1], 0, 0);
+      var ini = d.getTime(); if (ini > now) ini -= 86400000;
+      if (ini < x.s.E.t || ini + dur * 60000 > now) { err.textContent = (k === 'desayuno' ? 'Tu desayuno' : k === 'comida' ? 'Tu comida' : 'Tu descanso') + ' tiene que quedar entre tu entrada (' + hora(x.s.E.t) + ') y ahora.'; return; }
+      nuevos.push({ id: nuevoId(), tipo: f.dataset.ini, t: ini, enviada: false, despues: true, guardadaEn: now });
+      nuevos.push({ id: nuevoId(), tipo: f.dataset.fin, t: ini + dur * 60000, enviada: false, despues: true, guardadaEn: now });
+    }
+    for (var j = 0; j < nuevos.length; j++) await HPVStore.guardar(nuevos[j]);
+    lista = await HPVStore.todas();
+    $('#pDescansos').hidden = true;
+    await checar('S', { listo: true, noTomo: noTomo });
+  }
+  // Recordatorio dentro de la app: desayuno a las 3 h, comida a las 5 h, sin horario a las 5 h sin ningún descanso
+  function pintarRecordatorio() {
+    var e = $('#avisoDesc'); if (!e) return;
+    var x = contextoDescanso(), a = analizar();
+    if (!x || a.st !== 'trabajando') { e.hidden = true; return; }
+    var y = x.ya, f = [];
+    if (x.H) {
+      if (x.H.desMin > 0 && x.min >= 180 && !(y.DI || y.DF)) f.push('desayuno');
+      if (x.H.comMin > 0 && x.min >= 300 && !(y.CI || y.CF)) f.push('comida');
+    } else if (x.min >= 300 && !(y.DI || y.DF || y.CI || y.CF)) f.push('descanso');
+    if (!f.length) { e.hidden = true; return; }
+    var h = Math.floor(x.min / 60), boton = f[0] === 'desayuno' ? 'Salgo a desayunar' : 'Salgo a comer';
+    e.textContent = 'Llevas ' + h + ' h trabajando y no has registrado ' + (f.length === 2 ? 'tu desayuno ni tu comida' : NOM_DESC[f[0]]) +
+      '. Cuando salgas, toca «' + boton + '». Si ya ' + (f[0] === 'descanso' ? 'descansaste' : f.length === 2 ? 'los tomaste' : f[0] === 'comida' ? 'la tomaste' : 'lo tomaste') + ', al checar tu salida te preguntamos.';
+    e.hidden = false;
+    var key = 'rec' + f[0] + x.s.E.t;
+    if (!alertado[key]) { alertado[key] = 1; alarma(f[0] === 'desayuno' ? '¿Ya desayunaste?' : f[0] === 'comida' ? '¿Ya comiste?' : '¿Ya descansaste?', 'Cuando salgas, toca «' + boton + '» en el checador.', false); }
   }
 
   /* ---------- Salida que faltó de otro día ---------- */
@@ -509,7 +590,9 @@
   $('#btnSGuardar').addEventListener('click', guardarSalidaPendiente);
   $('#btnSNo').addEventListener('click', sinSalidaPendiente);
   $('#sHora').addEventListener('input', function () { $('#sErr').textContent = ''; });
-  setInterval(function () { if (cfg && !$('#pPrincipal').hidden) pintarPendientes(); }, 15000);
+  setInterval(function () { if (cfg && !$('#pPrincipal').hidden) { pintarPendientes(); pintarRecordatorio(); } }, 15000);
+  $('#btnDsGuardar').addEventListener('click', guardarDescansos);
+  $('#btnDsCancelar').addEventListener('click', function () { $('#pDescansos').hidden = true; });
   $('#btnAquiIos').addEventListener('click', function () { aquiEnSafari = true; mostrarVincular({ v: $('#codigo').value, s: servidorPendiente }); });
   $('#btnCopiarCod').addEventListener('click', function () {
     var c = $('#vIosCodigo').textContent, apunta = function () { toast('Apúntalo: ' + c, 6000); };

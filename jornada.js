@@ -196,21 +196,30 @@ var Jornada = (function () {
     }
 
     var primeraE = null, ultimaS = null, completa = true, presencia = 0, des = 0, com = 0;
+    var tiene = {}, tarde = { S: 0, DI: 0, CI: 0 }, noTomo = [], descansoIncompleto = false;
     ss.forEach(function (s) {
       if (s.E && !primeraE) primeraE = s.E;
       if (s.S) ultimaS = s.S;
       if (s.E && s.S) presencia += Math.round((s.S.t - s.E.t) / 60000); else completa = false;
       if (!s.S) push(r.avisos, 'No registró su salida');
       var d = descansos(s); des += d.des; com += d.com;
+      if (d.avisos.length) descansoIncompleto = true;
       s.avisos.concat(d.avisos).forEach(function (a) { if (r.avisos.indexOf(a) < 0) r.avisos.push(a); });
       s.eventos.forEach(function (c) {
+        tiene[c.tipo] = 1;
         if (c.sitio && r.sitios.indexOf(c.sitio) < 0) r.sitios.push(c.sitio);
-        if (c.sinGPS) push(r.avisos, 'Checó sin ubicación (' + TIPOS[c.tipo].toLowerCase() + ')');
+        if (c.sinGPS && !c.despues) push(r.avisos, 'Checó sin ubicación (' + TIPOS[c.tipo].toLowerCase() + ')');
         else if (c.dentro === false) push(r.avisos, 'Checó fuera ' + (c.sitio ? 'de ' + c.sitio : 'del sitio') + (isFinite(c.dist) ? ' (' + fmtDist(c.dist) + ')' : '') + ': ' + TIPOS[c.tipo].toLowerCase());
-        if (c.despues) push(r.avisos, TIPOS[c.tipo] + ' registrada después: la hora la dio la persona');
+        if (c.despues && tarde[c.tipo] !== undefined) {
+          tarde[c.tipo]++;
+          push(r.avisos, c.tipo === 'S' ? 'Salida registrada después: la hora la dio la persona' :
+            (c.tipo === 'DI' ? 'Desayuno registrado' : 'Comida registrada') + ' al final del día: la hora la dio la persona');
+        }
+        (c.noTomo || []).forEach(function (k) { if (noTomo.indexOf(k) < 0) noTomo.push(k); });
         if (Math.abs(num(c.ajusteMin)) > 5) push(r.avisos, 'El reloj del teléfono estaba mal por ' + Math.abs(Math.round(num(c.ajusteMin))) + ' min (se corrigió la hora)');
       });
     });
+    noTomo.forEach(function (k) { push(r.avisos, k === 'descanso' ? 'Dijo que no tomó descanso' : 'Dijo que no tomó su ' + k); });
     r.desayunoMin = des; r.comidaMin = com; r.presenciaMin = presencia;
     if (primeraE) r.entrada = hhmm(primeraE.t, off);
     if (ultimaS) r.salida = hhmm(ultimaS.t, off);
@@ -220,6 +229,17 @@ var Jornada = (function () {
     var H = elegirHorario(emp && emp.horarios, entMin);
     r.horario = H ? H.nombre : '';
     r.st = esDescanso ? 'DT' : 'V';
+
+    // Descansos que le tocaban y no registró (si trabajó al menos 5 h; sin horario: 6 h sin ningún descanso)
+    var sinRegistrar = [], hayDes = tiene.DI || tiene.DF, hayCom = tiene.CI || tiene.CF;
+    if (H) {
+      if (H.desMin > 0 && presencia >= MIN_DESCANSO && !hayDes && noTomo.indexOf('desayuno') < 0) sinRegistrar.push('desayuno');
+      if (H.comMin > 0 && presencia >= MIN_DESCANSO && !hayCom && noTomo.indexOf('comida') < 0) sinRegistrar.push('comida');
+    } else if (presencia >= MIN_DESCANSO_SIN_HORARIO && !hayDes && !hayCom && !noTomo.length) sinRegistrar.push('descanso');
+    sinRegistrar.forEach(function (k) { push(r.avisos, k === 'descanso' ? 'No registró ningún descanso en más de 6 h' : 'No registró su ' + k); });
+    r.cuentas = { salidaTarde: tarde.S, descansoTarde: tarde.DI + tarde.CI, descansoSinRegistrar: sinRegistrar.length, noTomo: noTomo.length, sinSalida: !ultimaS || !completa ? 1 : 0 };
+    // Checador completo: entrada, descansos y salida registrados en su momento
+    r.completo = !!(primeraE && ultimaS && completa) && !tarde.S && !tarde.DI && !tarde.CI && !sinRegistrar.length && !descansoIncompleto;
 
     if (!H) {
       if (!eventual) push(r.avisos, 'Sin horario: no se calcularon retardo ni horas extra');
@@ -250,6 +270,34 @@ var Jornada = (function () {
       push(r.avisos, 'Sin salida completa: no se calcularon horas extra');
     }
     return r;
+  }
+
+  var MIN_DESCANSO = 300, MIN_DESCANSO_SIN_HORARIO = 360;
+  // Lo que le faltó registrar de descansos en una jornada que va o fue de 'min' minutos (también lo usa la app)
+  function descansosDebidos(H, min, ya) {
+    ya = ya || {};
+    var hayDes = ya.DI || ya.DF, hayCom = ya.CI || ya.CF, f = [];
+    if (H) {
+      if (H.desMin > 0 && min >= MIN_DESCANSO && !hayDes) f.push({ k: 'desayuno', ini: 'DI', fin: 'DF', dur: H.desMin });
+      if (H.comMin > 0 && min >= MIN_DESCANSO && !hayCom) f.push({ k: 'comida', ini: 'CI', fin: 'CF', dur: H.comMin });
+    } else if (min >= MIN_DESCANSO_SIN_HORARIO && !hayDes && !hayCom) f.push({ k: 'descanso', ini: 'CI', fin: 'CF', dur: 30 });
+    return f;
+  }
+
+  // ---- Resumen de la semana de una persona (para R.H. y los reconocimientos) ----
+  function resumen(dias) {
+    var o = { trabajados: 0, completos: 0, salidasOlvidadas: 0, salidasTarde: 0, descansosTarde: 0, descansosSinRegistrar: 0, noTomo: 0, retardos: 0 };
+    (dias || []).forEach(function (d) {
+      if (!d.st || d.st === 'D' || d.st === 'F' || d.sinChecadas) return;
+      o.trabajados++;
+      if (d.completo) o.completos++;
+      if (d.retardoMin > 0 && d.st === 'T') o.retardos++;
+      var c = d.cuentas || {};
+      o.salidasOlvidadas += num(c.sinSalida); o.salidasTarde += num(c.salidaTarde);
+      o.descansosTarde += num(c.descansoTarde); o.descansosSinRegistrar += num(c.descansoSinRegistrar); o.noTomo += num(c.noTomo);
+    });
+    o.reconocimiento = o.trabajados >= 3 && o.completos === o.trabajados;
+    return o;
   }
 
   function push(arr, a) { if (arr.indexOf(a) < 0) arr.push(a); }
@@ -285,14 +333,14 @@ var Jornada = (function () {
     if (porSemana && trabajados > porSemana && !(emp.descanso && emp.descanso.length)) {
       avisos.push('Trabajó ' + trabajados + ' días: revisa cuál fue su descanso');
     }
-    return { dias: dias, avisos: avisos };
+    return { dias: dias, avisos: avisos, resumen: resumen(dias) };
   }
 
   return {
     TIPOS: TIPOS, DEFAULTS: DEFAULTS,
     parseHM: parseHM, parseDias: parseDias, opciones: opciones, horario: horario, elegirHorario: elegirHorario,
     distancia: distancia, sitioCercano: sitioCercano, sesiones: sesiones, descansos: descansos,
-    dia: dia, semana: semana, local: local, medianoche: medianoche, hhmm: hhmm, sumarDias: sumarDias, dowDe: dowDe,
+    dia: dia, semana: semana, resumen: resumen, descansosDebidos: descansosDebidos, local: local, medianoche: medianoche, hhmm: hhmm, sumarDias: sumarDias, dowDe: dowDe,
     sinAcentos: sinAcentos, conCfg: conCfg
   };
 })();

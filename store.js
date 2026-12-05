@@ -1,5 +1,5 @@
 /* Guardado en el teléfono y envío al servidor. Lo usan la página y el service worker. */
-var APP_VERSION = '1.1.0';
+var APP_VERSION = '1.2.0';
 var HPVStore = (function () {
   'use strict';
   var NOMBRE = 'checador-hpv', VER = 1;
@@ -79,7 +79,7 @@ var HPVStore = (function () {
         if (!pend.length) break;
         var j = await post(cfg.servidor, {
           accion: 'checadas', token: cfg.token, version: APP_VERSION, enviadoEn: Date.now(),
-          checadas: pend.map(function (c) { return { id: c.id, tipo: c.tipo, t: c.t, lat: c.lat, lng: c.lng, acc: c.acc, despues: c.despues || undefined, ref: c.ref || undefined }; })
+          checadas: pend.map(function (c) { return { id: c.id, tipo: c.tipo, t: c.t, lat: c.lat, lng: c.lng, acc: c.acc, despues: c.despues || undefined, ref: c.ref || undefined, noTomo: c.noTomo && c.noTomo.length ? c.noTomo : undefined }; })
         });
         if (!j || !j.ok) {
           if (j && j.error === 'token') { cfg.revocado = true; await set('cfg', cfg); }
