@@ -218,6 +218,7 @@ var Jornada = (function () {
         if (c.sitio && r.sitios.indexOf(c.sitio) < 0) r.sitios.push(c.sitio);
         if (c.sinGPS) push(r.avisos, 'Checó sin ubicación (' + TIPOS[c.tipo].toLowerCase() + ')');
         else if (c.dentro === false) push(r.avisos, 'Checó fuera ' + (c.sitio ? 'de ' + c.sitio : 'del sitio') + (isFinite(c.dist) ? ' (' + fmtDist(c.dist) + ')' : '') + ': ' + TIPOS[c.tipo].toLowerCase());
+        if (c.despues) push(r.avisos, TIPOS[c.tipo] + ' registrada después: la hora la dio la persona');
         if (Math.abs(num(c.ajusteMin)) > 5) push(r.avisos, 'El reloj del teléfono estaba mal por ' + Math.abs(Math.round(num(c.ajusteMin))) + ' min (se corrigió la hora)');
       });
     });
@@ -313,7 +314,7 @@ var Jornada = (function () {
    Los teléfonos no ven el Sheet: mandan sus checadas con una llave propia.
    ====================================================================== */
 // Permiso para adjuntar el Excel en el correo semanal: DriveApp.getFileById
-var VERSION_SERVIDOR = '1.0.0';
+var VERSION_SERVIDOR = '1.1.0';
 
 var H = {
   config: 'Config', sitios: 'Sitios', horarios: 'Horarios', personal: 'Personal',
@@ -326,14 +327,14 @@ var COLS = {
   'Horarios': ['Horario', 'Entrada', 'Salida', 'Desayuno (min)', 'Comida (min)', 'Aviso desayuno', 'Aviso comida', 'Notas'],
   'Personal': ['Clave', 'Nombre', 'Equipo', 'Sitio', 'Horario', 'Días de descanso', 'Días por semana', 'Correo', 'Activo'],
   'Teléfonos': ['Código', 'Clave', 'Nombre', 'Creado', 'Vence', 'Estado', 'Huella', 'Teléfono', 'Vinculado', 'Último contacto', 'Versión'],
-  'Checadas': ['ID', 'Clave', 'Nombre', 'Checada', 'Fecha', 'Hora', 'Hora del teléfono', 'Recibida', 'Ajuste reloj (min)', 'Latitud', 'Longitud', 'Precisión (m)', 'Sitio', 'Distancia (m)', 'En el sitio', 'Mapa', 'Llegó tarde al Sheet', 'tipo', 't'],
+  'Checadas': ['ID', 'Clave', 'Nombre', 'Checada', 'Fecha', 'Hora', 'Hora del teléfono', 'Recibida', 'Ajuste reloj (min)', 'Latitud', 'Longitud', 'Precisión (m)', 'Sitio', 'Distancia (m)', 'En el sitio', 'Mapa', 'Llegó tarde al Sheet', 'tipo', 't', 'Anulada', 'Registrada después'],
   'Hoy': ['Clave', 'Nombre', 'Equipo', 'Cómo va', 'Desde', 'Entrada', 'Lugar', 'Mapa', 'Avisos'],
   'Días': ['Fecha', 'Clave', 'Nombre', 'Equipo', 'Código', 'Horas extra', 'Entrada', 'Salida', 'Horas en el trabajo', 'Desayuno (min)', 'Comida (min)', 'Retardo (min)', 'Horario', 'Sitios', 'Avisos']
 };
 // Columnas que se guardan como texto (0 = primera) para que Sheets no las convierta en fechas
 var TEXTO = {
   'Config': [1], 'Horarios': [1, 2, 5, 6], 'Personal': [0, 5], 'Teléfonos': [0, 1, 3, 4, 8, 9, 10],
-  'Checadas': [0, 4, 5, 6, 7], 'Hoy': [4, 5], 'Días': [0, 1, 6, 7]
+  'Checadas': [0, 4, 5, 6, 7, 19], 'Hoy': [4, 5], 'Días': [0, 1, 6, 7]
 };
 var FILA_ENCABEZADO = { 'Días': 3 };
 
@@ -348,14 +349,16 @@ var CONFIG_INICIAL = [
   ['Correos del resumen semanal', '', 'Separados por coma. Cada lunes a las 7 am les llega el Excel de la semana.'],
   ['Dirección de la app', '', 'La dirección del checador en GitHub Pages (https://…github.io/…/).'],
   ['Dirección del servidor', '', 'La dirección que termina en /exec que te da Apps Script al implementar.'],
-  ['Horas para usar un código', '48', 'Cuánto dura un código para vincular un teléfono.']
+  ['Horas para usar un código', '48', 'Cuánto dura un código para vincular un teléfono.'],
+  ['Correos del aviso de salidas', '', 'Separados por coma. A la hora del aviso les llega quién checó entrada y no ha checado salida.'],
+  ['Hora del aviso de salidas', '19', 'Hora del día (0 a 23) en que se revisan las salidas pendientes. Si la cambias, usa Instalar o reparar.']
 ];
 var CFG_CLAVES = {
   'Zona horaria': 'tz', 'Tolerancia de retardo (min)': 'toleranciaMin', 'Horas extra desde (min)': 'minExtraMin',
   'Redondeo de horas extra (h)': 'redondeoExtraH', 'Doble turno desde (h extra)': 'horasDobleTurno',
   'Margen en descansos (min)': 'margenDescansoMin', 'Sin checadas en día de trabajo': 'sinChecada',
   'Correos del resumen semanal': 'correos', 'Dirección de la app': 'appUrl', 'Dirección del servidor': 'serverUrl',
-  'Horas para usar un código': 'horasCodigo'
+  'Horas para usar un código': 'horasCodigo', 'Correos del aviso de salidas': 'correosSalidas', 'Hora del aviso de salidas': 'horaSalidas'
 };
 
 // Los datos de la empresa (sitios, horarios y personal) NO van en este archivo público:
@@ -431,10 +434,12 @@ function leerConfig_() {
     toleranciaMin: n_(o.toleranciaMin, 10), minExtraMin: n_(o.minExtraMin, 30), redondeoExtraH: n_(o.redondeoExtraH, 0.5),
     horasDobleTurno: n_(o.horasDobleTurno, 6), margenDescansoMin: n_(o.margenDescansoMin, 5),
     sinChecadaEsFalta: /falta/i.test(o.sinChecada || ''),
-    correos: String(o.correos || '').split(/[,;\s]+/).filter(function (x) { return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x); }),
+    correos: listaCorreos_(o.correos), correosSalidas: listaCorreos_(o.correosSalidas),
+    horaSalidas: Math.min(23, Math.max(0, Math.round(n_(o.horaSalidas, 19)))),
     appUrl: String(o.appUrl || '').trim(), serverUrl: String(o.serverUrl || '').trim(), horasCodigo: n_(o.horasCodigo, 48)
   };
 }
+function listaCorreos_(v) { return String(v || '').split(/[,;\s]+/).filter(function (x) { return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x); }); }
 function cfgJornada_(cfg) {
   return { toleranciaMin: cfg.toleranciaMin, minExtraMin: cfg.minExtraMin, redondeoExtraH: cfg.redondeoExtraH,
     horasDobleTurno: cfg.horasDobleTurno, margenDescansoMin: cfg.margenDescansoMin, sinChecadaEsFalta: cfg.sinChecadaEsFalta, offsetMin: cfg.offsetMin };
@@ -552,14 +557,19 @@ function recibir_(req) {
     var now = Date.now(), enviado = Number(req.enviadoEn);
     var delta = isFinite(enviado) && enviado > 0 ? now - enviado : 0;
     var corrige = Math.abs(delta) > 120000; // más de 2 min de diferencia: el reloj del teléfono está mal
-    var sh = hoja_(H.checadas), ya = idsRecientes_(sh, 6000);
+    var sh = hoja_(H.checadas), ya = idsRecientes_(sh, 6000), anular = [];
     (req.checadas || []).slice(0, 200).forEach(function (c) {
       var id = String(c && c.id || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64);
       if (!id) return;
       recibidas.push(id);
+      // "Deshacer" en el teléfono: la checada se queda en el Sheet, marcada como anulada
+      if (c.tipo === 'ANULAR') { var ref = String(c.ref || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64); if (ref) anular.push(ref); return; }
       if (ya[id] || !Jornada.TIPOS[c.tipo] || !isFinite(Number(c.t))) return;
+      // Salida que la persona registró después ("¿A qué hora saliste ayer?"): la hora la dio ella, no se corrige el reloj
+      var desp = c.despues === true && c.tipo === 'S';
+      if (desp && !(Number(c.t) < now + 120000 && Number(c.t) > now - 8 * 86400000)) return;
       ya[id] = 1;
-      var tTel = Number(c.t), t = corrige ? tTel + delta : tTel;
+      var tTel = Number(c.t), t = corrige && !desp ? tTel + delta : tTel;
       var lat = n_(c.lat, null), lng = n_(c.lng, null), acc = n_(c.acc, 0);
       var hayPos = lat !== null && lng !== null && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
       var sc = hayPos ? Jornada.sitioCercano({ lat: lat, lng: lng, acc: acc }, p.sitios) : null;
@@ -570,13 +580,34 @@ function recibir_(req) {
         hayPos ? lat : '', hayPos ? lng : '', hayPos ? Math.round(acc) : '',
         sc ? sc.nombre : '', sc ? sc.dist : '', sc ? (sc.dentro ? 'Sí' : 'No') : (hayPos ? '—' : 'Sin GPS'),
         hayPos ? '=HYPERLINK("https://www.google.com/maps?q=' + lat + ',' + lng + '","Ver mapa")' : '',
-        now - t > 10 * 60000 ? 'Sí' : 'No', c.tipo, t
+        now - t > 10 * 60000 ? 'Sí' : 'No', c.tipo, t, '', desp ? 'Sí' : ''
       ]);
+    });
+    var marcaAnulada = fmt_(new Date(now), tz, 'yyyy-MM-dd HH:mm:ss'), ai = col_('Checadas', 'Anulada'), anuladas = 0;
+    anular.forEach(function (ref) {
+      var f = filas.filter(function (r) { return r[0] === ref; })[0];
+      if (f) { if (!f[ai]) { f[ai] = marcaAnulada; anuladas++; } ref = null; }
+      if (ref) anuladas += marcarAnulada_(sh, ref, emp.clave, marcaAnulada);
     });
     if (filas.length) escribir_(sh, sh.getLastRow() + 1, filas, TEXTO['Checadas']);
   } finally { lock.releaseLock(); }
-  if (filas.length) { try { actualizarHoy_(); } catch (e) { console.error(e); } }
+  if (filas.length || anuladas) { try { actualizarHoy_(); } catch (e) { console.error(e); } }
   return { ok: true, recibidas: recibidas, guardadas: filas.length, perfil: p, serverTime: Date.now() };
+}
+
+// Marca como anulada una checada ya guardada (solo si es de la misma persona y no estaba anulada)
+function marcarAnulada_(sh, ref, clave, marca) {
+  var last = sh.getLastRow(); if (last < 2) return 0;
+  var ini = Math.max(2, last - 6000 + 1), ids = sh.getRange(ini, 1, last - ini + 1, 2).getValues();
+  for (var i = ids.length - 1; i >= 0; i--) {
+    if (String(ids[i][0]) !== ref) continue;
+    if (String(ids[i][1]) !== clave) return 0;
+    var cel = sh.getRange(ini + i, col_('Checadas', 'Anulada') + 1);
+    if (String(cel.getDisplayValue())) return 0;
+    cel.setNumberFormat('@').setValue(marca);
+    return 1;
+  }
+  return 0;
 }
 
 function estado_(req) {
@@ -595,9 +626,9 @@ function idsRecientes_(sh, n) {
 function recientes_(clave) {
   var sh = hoja_(H.checadas), last = sh.getLastRow(); if (last < 2) return [];
   var ini = Math.max(2, last - 3000 + 1), desde = Date.now() - 20 * 3600000;
-  var ci = col_('Checadas', 'Clave'), ti = col_('Checadas', 'tipo'), tt = col_('Checadas', 't');
+  var ci = col_('Checadas', 'Clave'), ti = col_('Checadas', 'tipo'), tt = col_('Checadas', 't'), an = col_('Checadas', 'Anulada');
   return sh.getRange(ini, 1, last - ini + 1, COLS['Checadas'].length).getValues()
-    .filter(function (r) { return String(r[ci]) === clave && Number(r[tt]) >= desde; })
+    .filter(function (r) { return String(r[ci]) === clave && Number(r[tt]) >= desde && !String(r[an]); })
     .map(function (r) { return { id: String(r[0]), tipo: String(r[ti]), t: Number(r[tt]) }; });
 }
 
@@ -610,7 +641,7 @@ function actualizarHoy_() {
   var C = function (n) { return col_('Checadas', n); };
   var por = {};
   rows.forEach(function (r) {
-    var t = Number(r[C('t')]); if (!(t >= now - 20 * 3600000)) return;
+    var t = Number(r[C('t')]); if (!(t >= now - 20 * 3600000) || String(r[C('Anulada')])) return;
     (por[String(r[C('Clave')])] = por[String(r[C('Clave')])] || []).push(r);
   });
   var horarios = leerHorarios_();
@@ -654,12 +685,12 @@ function calcularSemana_(lunes) {
   var C = function (n) { return col_('Checadas', n); };
   var por = {};
   filas_(H.checadas, false).forEach(function (r) {
-    var t = Number(r[C('t')]); if (!(t >= desde && t < hasta)) return;
+    var t = Number(r[C('t')]); if (!(t >= desde && t < hasta) || String(r[C('Anulada')])) return;
     var en = String(r[C('En el sitio')]);
     (por[String(r[C('Clave')])] = por[String(r[C('Clave')])] || []).push({
       tipo: String(r[C('tipo')]), t: t, sitio: String(r[C('Sitio')] || ''),
       dentro: en === 'Sí' ? true : en === 'No' ? false : undefined, dist: n_(r[C('Distancia (m)')], NaN),
-      sinGPS: en === 'Sin GPS', ajusteMin: n_(r[C('Ajuste reloj (min)')], 0)
+      sinGPS: en === 'Sin GPS', ajusteMin: n_(r[C('Ajuste reloj (min)')], 0), despues: String(r[C('Registrada después')]) === 'Sí'
     });
   });
   var horarios = leerHorarios_(), personal = leerPersonal_(), out = [], vistos = {};
@@ -686,6 +717,52 @@ function calcularSemana_(lunes) {
   escribir_(sd, 4, out, TEXTO['Días']);
   return { lunes: lunes, filas: out.length, personas: personal.filter(function (e) { return e.activo; }).length,
     revisar: out.filter(function (r) { return r[14] && r[14] !== 'Sin checadas' && r[4] !== 'D'; }).length };
+}
+
+/* ---------------------- Aviso de salidas pendientes ---------------------- */
+function hm_(min) { min = ((Math.round(min) % 1440) + 1440) % 1440; return ('0' + Math.floor(min / 60)).slice(-2) + ':' + ('0' + (min % 60)).slice(-2); }
+// Quién checó hoy y no ha checado salida, cuando ya pasó al menos 1 h de su hora de salida (sin horario o turno que cruza la medianoche: no se avisa)
+function salidasPendientes_(ahora) {
+  var cfg = leerConfig_(), off = cfg.offsetMin, now = ahora || Date.now();
+  var hoy = fmt_(new Date(now), cfg.tz, 'yyyy-MM-dd'), desde = Jornada.medianoche(hoy, off), ahoraMin = Jornada.local(now, off).min;
+  var sh = hoja_(H.checadas), last = sh.getLastRow(), por = {};
+  var C = function (n) { return col_('Checadas', n); };
+  if (last >= 2) {
+    var ini = Math.max(2, last - 3000 + 1);
+    sh.getRange(ini, 1, last - ini + 1, COLS['Checadas'].length).getValues().forEach(function (r) {
+      var t = Number(r[C('t')]); if (!(t >= desde && t <= now) || String(r[C('Anulada')])) return;
+      (por[String(r[C('Clave')])] = por[String(r[C('Clave')])] || []).push({ tipo: String(r[C('tipo')]), t: t });
+    });
+  }
+  var horarios = leerHorarios_(), out = [];
+  leerPersonal_().filter(function (e) { return e.activo; }).forEach(function (e) {
+    var ev = (por[e.clave] || []).sort(function (a, b) { return a.t - b.t; });
+    var ult = ev[ev.length - 1]; if (!ult || ult.tipo === 'S') return;
+    var ent = ev.filter(function (x) { return x.tipo === 'E'; })[0] || null;
+    var hs = e.horarios.map(function (n) { return horarios[n]; }).filter(Boolean);
+    var H0 = Jornada.elegirHorario(hs, ent ? Jornada.local(ent.t, off).min : null);
+    if (!H0 || H0.sal >= 1440 || ahoraMin < H0.sal + 60) return;
+    out.push({ nombre: e.nombre, equipo: e.equipo, entrada: ent ? Jornada.hhmm(ent.t, off) : '', fin: hm_(H0.sal),
+      ultima: Jornada.TIPOS[ult.tipo] + ' ' + Jornada.hhmm(ult.t, off) });
+  });
+  return out;
+}
+function avisarSalidasPendientes() {
+  var cfg = leerConfig_(), lista = salidasPendientes_();
+  if (!lista.length) return { enviado: false, pendientes: 0 };
+  if (!cfg.correosSalidas.length) { console.log('No hay correos para el aviso de salidas.'); return { enviado: false, pendientes: lista.length }; }
+  var esc = function (s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+  var html = '<p>Hola,</p><p>Estas personas checaron hoy y todavía no checan su salida:</p><ul>' +
+    lista.map(function (x) { return '<li><b>' + esc(x.nombre) + '</b> (' + esc(x.equipo) + ') · entrada ' + esc(x.entrada || '—') + ' · su horario terminó a las ' + esc(x.fin) + ' · última checada: ' + esc(x.ultima) + '</li>'; }).join('') +
+    '</ul><p>Si ya se fueron, pídeles que la registren hoy. Si no, mañana la app les pregunta a qué hora salieron y en el resumen sale marcada para que la revises.</p>' +
+    '<p>Si siguen trabajando, ignora este aviso.</p><p style="color:#666">Checador HPV · Hidropool Vallarta</p>';
+  MailApp.sendEmail({ to: cfg.correosSalidas.join(','), subject: 'Checador HPV · ' + lista.length + (lista.length === 1 ? ' persona sin checar salida hoy' : ' personas sin checar salida hoy'), htmlBody: html, name: 'Checador HPV' });
+  return { enviado: true, pendientes: lista.length, a: cfg.correosSalidas };
+}
+function menuSalidas() {
+  var ui = SpreadsheetApp.getUi(), l = salidasPendientes_();
+  ui.alert('Salidas pendientes de hoy', l.length ? l.map(function (x) { return x.nombre + ': entrada ' + (x.entrada || '—') + ', su horario terminó a las ' + x.fin + ' (última: ' + x.ultima + ')'; }).join('\n') :
+    'Nadie tiene la salida pendiente (solo cuentan quienes ya pasaron 1 hora de su hora de salida).', ui.ButtonSet.OK);
 }
 
 /* -------------------------- Correo semanal -------------------------- */
@@ -720,6 +797,7 @@ function onOpen() {
     .addItem('Vincular un teléfono', 'menuVincular')
     .addItem('Calcular una semana', 'menuSemana')
     .addItem('Mandar el resumen de la semana pasada', 'menuResumen')
+    .addItem('Ver salidas pendientes de hoy', 'menuSalidas')
     .addSeparator()
     .addItem('Revisar la configuración', 'menuRevisar')
     .addItem('Instalar o reparar', 'instalar')
@@ -760,10 +838,13 @@ function revisarConfig_() {
   leerPersonal_().filter(function (e) { return e.activo; }).forEach(function (e) {
     e.sitios.forEach(function (s) { if (!sitios[s]) faltas.push('Personal: el sitio "' + s + '" de ' + e.nombre + ' no está en Sitios.'); });
     e.horarios.forEach(function (h) { if (!horarios[h]) faltas.push('Personal: el horario "' + h + '" de ' + e.nombre + ' no está en Horarios.'); });
-    if (!e.horarios.length) faltas.push('Personal: ' + e.nombre + ' no tiene horario (no se calculan retardos ni extras).');
+    if (!e.horarios.length && e.diasSemana) faltas.push('Personal: ' + e.nombre + ' no tiene horario (no se calculan retardos ni extras).');
   });
   var trig = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'enviarResumenSemanal'; });
   if (!trig) faltas.push('No está programado el correo de los lunes: usa Instalar o reparar.'); else bien.push('El correo de los lunes está programado.');
+  var trs = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'avisarSalidasPendientes'; });
+  if (!cfg.correosSalidas.length) faltas.push('Config: no hay correos para el aviso de salidas pendientes.');
+  if (!trs) faltas.push('No está programado el aviso de salidas: usa Instalar o reparar.'); else bien.push('El aviso de salidas está programado a las ' + cfg.horaSalidas + ':00.');
   return { faltas: faltas, bien: bien };
 }
 function menuRevisar() {
@@ -844,6 +925,7 @@ function instalar() {
     (TEXTO[nombre] || []).forEach(function (c) { sh.getRange(fh + 1, c + 1, sh.getMaxRows() - fh, 1).setNumberFormat('@'); });
   });
   sembrar_(H.config, CONFIG_INICIAL);
+  completarConfig_();
   sembrar_(H.sitios, SITIOS_INICIALES);
   sembrar_(H.horarios, HORARIOS_INICIALES);
   sembrar_(H.personal, PERSONAL_INICIAL);
@@ -857,8 +939,17 @@ function instalar() {
   });
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'enviarResumenSemanal') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('enviarResumenSemanal').timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(7).create();
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'avisarSalidasPendientes') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('avisarSalidasPendientes').timeBased().everyDays(1).atHour(leerConfig_().horaSalidas).create();
   ss.toast('Listo. Sigue con el paso de Implementar de la guía.', 'Checador HPV', 10);
   return { nuevas: nuevas };
+}
+// Agrega a Config los ajustes nuevos que falten (sin tocar los que ya están)
+function completarConfig_() {
+  var sh = hoja_(H.config), hay = {};
+  filas_(H.config, true).forEach(function (r) { hay[String(r[0]).trim()] = 1; });
+  var faltan = CONFIG_INICIAL.filter(function (r) { return !hay[r[0]]; });
+  if (faltan.length) escribir_(sh, sh.getLastRow() + 1, faltan, TEXTO['Config']);
 }
 function sembrar_(nombre, filas) {
   var sh = hoja_(nombre), fh = FILA_ENCABEZADO[nombre] || 1;
