@@ -207,6 +207,7 @@ var Jornada = (function () {
         if (c.sitio && r.sitios.indexOf(c.sitio) < 0) r.sitios.push(c.sitio);
         if (c.sinGPS) push(r.avisos, 'Checó sin ubicación (' + TIPOS[c.tipo].toLowerCase() + ')');
         else if (c.dentro === false) push(r.avisos, 'Checó fuera ' + (c.sitio ? 'de ' + c.sitio : 'del sitio') + (isFinite(c.dist) ? ' (' + fmtDist(c.dist) + ')' : '') + ': ' + TIPOS[c.tipo].toLowerCase());
+        if (c.despues) push(r.avisos, TIPOS[c.tipo] + ' registrada después: la hora la dio la persona');
         if (Math.abs(num(c.ajusteMin)) > 5) push(r.avisos, 'El reloj del teléfono estaba mal por ' + Math.abs(Math.round(num(c.ajusteMin))) + ' min (se corrigió la hora)');
       });
     });

@@ -45,6 +45,11 @@ button{font:inherit;cursor:pointer}
 .ola{position:absolute;left:0;right:0;bottom:-1px;width:100%;height:40px;display:block}
 
 main{flex:1;display:flex;flex-direction:column;gap:18px;padding:6px 18px calc(24px + env(safe-area-inset-bottom))}
+.aviso-pend{background:#fde8e6;color:#7a1a14;border-radius:12px;padding:12px 14px;font-size:15px;font-weight:600}
+.deshacer{display:flex;align-items:center;gap:12px;background:var(--tinta);color:#fff;border-radius:14px;padding:10px 10px 10px 16px;font-size:16px}
+.deshacer span{flex:1}.deshacer .btn{min-height:48px;font-size:18px;padding:8px 16px;box-shadow:none}
+.caja input[type=time]{font:600 34px/1 Oswald,sans-serif;text-align:center;padding:10px;border:2px solid var(--linea);border-radius:14px;width:100%;color:var(--navy)}
+.caja .error{color:var(--mal);font-weight:600;min-height:1.2em;margin:0}
 .aviso-reloj{background:#fff4e5;color:#6b3b00;border-radius:12px;padding:12px 14px;font-size:15px;font-weight:600}
 
 .descanso{border:2px solid var(--azul);border-radius:18px;padding:16px 18px;text-align:center}
@@ -168,6 +173,7 @@ input{font:600 34px/1 Oswald,sans-serif;letter-spacing:.3em;text-align:center;wi
   </header>
   <main>
     <p id="avisoReloj" class="aviso-reloj" hidden></p>
+    <p id="avisoPend" class="aviso-pend" role="status" hidden></p>
     <section id="descanso" class="descanso" hidden>
       <h2 id="dTitulo">Desayuno</h2>
       <div class="cuenta" id="cuenta">30:00</div>
@@ -175,6 +181,7 @@ input{font:600 34px/1 Oswald,sans-serif;letter-spacing:.3em;text-align:center;wi
       <div class="barra"><i id="barra"></i></div>
     </section>
     <section class="acciones" id="acciones"></section>
+    <div id="deshacer" class="deshacer" hidden><span id="deshacerTxt"></span><button id="btnDeshacer" class="btn sec">Deshacer</button></div>
     <p id="lugar" class="lugar"></p>
     <section class="tarjeta">
       <h2>Hoy <span id="cuantas"></span></h2>
@@ -204,6 +211,17 @@ input{font:600 34px/1 Oswald,sans-serif;letter-spacing:.3em;text-align:center;wi
   <button id="btnInstalar" class="btn sec" hidden>Instalar como app</button>
   <button id="btnDesvincular" class="link" style="color:var(--mal)">Desvincular este teléfono</button>
   <button id="btnCerrarMas" class="btn primario">Cerrar</button>
+</div></div>
+
+<div id="pSalida" class="cubre" hidden><div class="caja" role="dialog" aria-labelledby="sTitulo">
+  <h2 id="sTitulo">Te faltó checar tu salida</h2>
+  <p id="sTxt"></p>
+  <label for="sHora" style="font-weight:600">¿A qué hora saliste?</label>
+  <input id="sHora" type="time">
+  <p id="sErr" class="error" role="alert"></p>
+  <button id="btnSGuardar" class="btn primario">Guardar mi salida</button>
+  <button id="btnSNo" class="link">No me acuerdo</button>
+  <p class="pie" style="margin:0">R.H. verá que la registraste después.</p>
 </div></div>
 
 <div id="toast" role="status" aria-live="polite"></div>

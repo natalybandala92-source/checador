@@ -5,6 +5,7 @@
   var ETQ = { E: 'Entrada', DI: 'Salí a desayunar', DF: 'Regresé del desayuno', CI: 'Salí a comer', CF: 'Regresé de comer', L: 'Llegué a otro lugar', S: 'Salida' };
   var cfg = null, lista = [], pos = null, posErr = null, watchId = null, instalarEvt = null, actx = null;
   var alertado = {}, confirmaSalida = 0, ocupado = false, servidorPendiente = '', recargar = false, aquiEnSafari = false;
+  var ultimo = null, preguntadas = {}, pendSalida = null;
 
   /* ---------- Formatos ---------- */
   function partes(ms) { var d = new Date(ms), h = d.getHours(); return { hm: (h % 12 || 12) + ':' + String(d.getMinutes()).padStart(2, '0'), ap: h < 12 ? 'a. m.' : 'p. m.' }; }
@@ -22,10 +23,14 @@
   function perfil() { return (cfg && cfg.perfil) || { nombre: '', sitios: [], horarios: [], libre: true }; }
 
   /* ---------- Estado del día ---------- */
+  function vivas() { return lista.filter(function (c) { return c.tipo !== 'ANULAR' && !c.anulada; }); }
   function sesionActual() {
-    var desde = Date.now() - 20 * 3600000;
-    var ss = Jornada.sesiones(lista.filter(function (c) { return c.t >= desde; }), { offsetMin: offMin() });
-    return ss[ss.length - 1] || null;
+    var now = Date.now(), desde = now - 20 * 3600000;
+    var ss = Jornada.sesiones(vivas().filter(function (c) { return c.t >= desde; }), { offsetMin: offMin() });
+    var s = ss[ss.length - 1] || null;
+    // Una jornada de otro día sin salida y sin movimiento en 6 h ya no es "la de hoy"
+    if (s && !s.S && !s.cerrada && hoyStr(s.inicio) !== hoyStr(now) && now - s.eventos[s.eventos.length - 1].t > 6 * 3600000) return null;
+    return s;
   }
   function analizar() {
     var s = sesionActual(), r = { st: 'fuera', des: false, com: false, ini: null, entrada: null, salida: null };
@@ -78,7 +83,7 @@
       var conf = confirmaSalida > Date.now();
       acc.appendChild(mk('S', conf ? 'Toca otra vez para confirmar tu salida' : 'Registrar salida', conf ? 'confirma grande' : 'salida grande'));
     }
-    pintarLugar(); pintarTarjeta(); pintarPill(); pintarReloj(); actualizarDescanso(Date.now());
+    pintarLugar(); pintarTarjeta(); pintarPill(); pintarReloj(); pintarPendientes(); pintarDeshacer(); actualizarDescanso(Date.now());
   }
 
   function pintarLugar() {
@@ -93,7 +98,7 @@
 
   function pintarTarjeta() {
     var hoy = hoyStr(Date.now()), ol = $('#marcas'); ol.textContent = '';
-    var del = lista.filter(function (c) { return hoyStr(c.t) === hoy; });
+    var del = vivas().filter(function (c) { return hoyStr(c.t) === hoy; });
     $('#cuantas').textContent = del.length ? del.length + (del.length === 1 ? ' checada' : ' checadas') : '';
     if (!del.length) { var p = document.createElement('li'); p.className = 'vacio'; p.textContent = 'Todavía no checas hoy.'; ol.appendChild(p); return; }
     del.forEach(function (c) {
@@ -121,6 +126,40 @@
     p.className = 'pill ' + c; p.querySelector('span').textContent = t;
   }
 
+  // Aviso grande cuando hay checadas guardadas en el teléfono que no se han podido mandar
+  function pintarPendientes() {
+    var e = $('#avisoPend'); if (!e) return;
+    var pend = lista.filter(function (c) { return !c.enviada && c.tipo !== 'ANULAR'; });
+    var mas = pend.reduce(function (m, c) { return Math.min(m, c.guardadaEn || c.t); }, Infinity);
+    if (!pend.length || Date.now() - mas < 120000) { e.hidden = true; return; }
+    var uno = pend.length === 1;
+    e.textContent = (uno ? 'Tienes 1 checada sin enviar. Está guardada' : 'Tienes ' + pend.length + ' checadas sin enviar. Están guardadas') + ' en este teléfono; ' +
+      (esIOS() ? 'cuando tengas señal, abre el checador para que ' + (uno ? 'se mande.' : 'se manden.') : 'se ' + (uno ? 'manda sola' : 'mandan solas') + ' cuando haya señal.') + ' No borres la app.';
+    e.hidden = false;
+  }
+  // "Deshacer" durante el primer minuto después de checar
+  function pintarDeshacer() {
+    var b = $('#deshacer'); if (!b) return;
+    var c = ultimo && Date.now() < ultimo.hasta ? lista.filter(function (x) { return x.id === ultimo.id && !x.anulada; })[0] : null;
+    if (!c || $('#pPrincipal').hidden) { b.hidden = true; if (!c) ultimo = null; return; }
+    $('#deshacerTxt').textContent = '¿Te equivocaste? ' + ETQ[c.tipo] + ' ' + hora(c.t) + ' · ' + Math.ceil((ultimo.hasta - Date.now()) / 1000) + ' s';
+    b.hidden = false;
+  }
+  async function deshacer() {
+    var u = ultimo; ultimo = null;
+    var c = u && Date.now() < u.hasta ? lista.filter(function (x) { return x.id === u.id; })[0] : null;
+    if (!c || c.anulada) { pintarDeshacer(); return; }
+    c.anulada = true; c.anuladaEn = Date.now();
+    if (!c.enviada) c.enviada = true; // si no se ha mandado, ya no se manda
+    await HPVStore.guardar(c);
+    // El aviso de anulación siempre se manda: si la checada ya llegó al Sheet, ahí queda marcada como anulada
+    await HPVStore.guardar({ id: 'x' + c.id.slice(1), tipo: 'ANULAR', ref: c.id, t: Date.now(), enviada: false, guardadaEn: Date.now() });
+    lista = await HPVStore.todas();
+    confirmaSalida = 0; render();
+    toast('Listo, se deshizo: ' + ETQ[c.tipo] + ' ' + hora(c.t) + '.', 4000);
+    pedirEnvio();
+  }
+
   function pintarReloj() {
     var e = $('#avisoReloj'), r = cfg && cfg.reloj;
     if (r && Math.abs(r.desfaseMin) >= 3) {
@@ -132,6 +171,7 @@
   /* ---------- Reloj, descansos y alarmas ---------- */
   function tick() {
     var now = Date.now(), p = partes(now);
+    if (ultimo) pintarDeshacer();
     document.querySelectorAll('[data-reloj]').forEach(function (e) {
       if (e.dataset.v === p.hm + p.ap) return;
       e.dataset.v = p.hm + p.ap; e.textContent = p.hm;
@@ -229,10 +269,11 @@
     if (tipo === 'DI' || tipo === 'CI') prepAudio();
     try {
       var p = await ubicacionPara();
-      var c = { id: nuevoId(), tipo: tipo, t: t, enviada: false };
+      var c = { id: nuevoId(), tipo: tipo, t: t, enviada: false, guardadaEn: Date.now() };
       if (p) { c.lat = p.lat; c.lng = p.lng; c.acc = p.acc; }
       await HPVStore.guardar(c);
       lista.push(c); lista.sort(function (x, y) { return x.t - y.t; });
+      ultimo = { id: c.id, hasta: Date.now() + 60000 };
       render();
       var sc = sitioDe(c), msg = ETQ[tipo] + ' a las ' + hora(t);
       if (!p) msg += ' Se guardó sin ubicación.';
@@ -243,6 +284,51 @@
     } catch (e) {
       toast('No se pudo guardar. Vuelve a tocar el botón.', 5000);
     } finally { ocupado = false; }
+  }
+
+  /* ---------- Salida que faltó de otro día ---------- */
+  function fechaClave(ms) { var d = new Date(ms); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
+  function salidaPendiente() {
+    var h0 = new Date(); h0.setHours(0, 0, 0, 0); h0 = h0.getTime();
+    var ss = Jornada.sesiones(vivas().filter(function (c) { return c.t < h0 && c.t >= h0 - 8 * 86400000; }), { offsetMin: offMin() });
+    var s = ss[ss.length - 1];
+    if (!s || s.S || !s.E) return null;
+    var ult = s.eventos[s.eventos.length - 1], key = fechaClave(s.E.t);
+    if (Date.now() - ult.t < 6 * 3600000 || preguntadas[key]) return null;
+    return { s: s, ult: ult, key: key, ayer: fechaClave(h0 - 43200000) === key };
+  }
+  function revisarSalidaPendiente() {
+    if (!cfg || !$('#pSalida').hidden || $('#pPrincipal').hidden) return;
+    var p = salidaPendiente(); if (!p) return;
+    pendSalida = p;
+    var dia = p.ayer ? 'Ayer' : 'El ' + new Date(p.s.E.t).toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' });
+    $('#sTxt').textContent = dia + ' registraste tu entrada a las ' + hora(p.s.E.t) + ' pero no tu salida.' +
+      (p.ult.tipo !== 'E' ? ' Tu última checada fue «' + ETQ[p.ult.tipo] + '» a las ' + hora(p.ult.t) + '.' : '');
+    var d = new Date(p.s.E.t), H = Jornada.elegirHorario(perfil().horarios, d.getHours() * 60 + d.getMinutes());
+    $('#sHora').value = H && H.sal < 1440 ? String(Math.floor(H.sal / 60)).padStart(2, '0') + ':' + String(H.sal % 60).padStart(2, '0') : '';
+    $('#sErr').textContent = '';
+    $('#pSalida').hidden = false;
+  }
+  async function guardarSalidaPendiente() {
+    var p = pendSalida, v = $('#sHora').value, err = $('#sErr');
+    if (!p) { $('#pSalida').hidden = true; return; }
+    if (!/^\d{1,2}:\d{2}$/.test(v)) { err.textContent = 'Escribe la hora en que saliste.'; return; }
+    var d = new Date(p.s.E.t); d.setHours(+v.split(':')[0], +v.split(':')[1], 0, 0);
+    var t = d.getTime();
+    if (t <= p.ult.t && t + 86400000 - p.s.E.t < 18 * 3600000 && t + 86400000 < Date.now()) t += 86400000; // salió después de medianoche
+    if (t <= p.ult.t) { err.textContent = 'Tiene que ser después de las ' + hora(p.ult.t) + ', tu última checada de ese día.'; return; }
+    if (t > Date.now()) { err.textContent = 'Esa hora todavía no pasa.'; return; }
+    var c = { id: nuevoId(), tipo: 'S', t: t, enviada: false, despues: true, guardadaEn: Date.now() };
+    await HPVStore.guardar(c);
+    preguntadas[p.key] = 1; await HPVStore.set('salidaPreg', preguntadas);
+    lista = await HPVStore.todas(); pendSalida = null; $('#pSalida').hidden = true;
+    render(); toast('Listo: tu salida de ' + (p.ayer ? 'ayer' : 'ese día') + ' quedó a las ' + hora(t) + '.', 4500);
+    pedirEnvio();
+  }
+  async function sinSalidaPendiente() {
+    if (pendSalida) { preguntadas[pendSalida.key] = 1; await HPVStore.set('salidaPreg', preguntadas); }
+    pendSalida = null; $('#pSalida').hidden = true;
+    toast('Está bien. R.H. lo revisará contigo.', 4000);
   }
 
   /* ---------- Envío ---------- */
@@ -363,7 +449,7 @@
   function mostrarPrincipal() {
     mostrar('pPrincipal');
     if (!document.hidden) iniciarGPS();
-    render(); enviarYa(); refrescarPerfil();
+    render(); enviarYa(); refrescarPerfil(); revisarSalidaPendiente();
   }
 
   /* ---------- GPS ---------- */
@@ -419,6 +505,11 @@
     await borrarChecadas(); await HPVStore.del('cfg'); location.reload();
   });
   $('#btnOtroCodigo').addEventListener('click', function () { mostrarVincular({}); });
+  $('#btnDeshacer').addEventListener('click', deshacer);
+  $('#btnSGuardar').addEventListener('click', guardarSalidaPendiente);
+  $('#btnSNo').addEventListener('click', sinSalidaPendiente);
+  $('#sHora').addEventListener('input', function () { $('#sErr').textContent = ''; });
+  setInterval(function () { if (cfg && !$('#pPrincipal').hidden) pintarPendientes(); }, 15000);
   $('#btnAquiIos').addEventListener('click', function () { aquiEnSafari = true; mostrarVincular({ v: $('#codigo').value, s: servidorPendiente }); });
   $('#btnCopiarCod').addEventListener('click', function () {
     var c = $('#vIosCodigo').textContent, apunta = function () { toast('Apúntalo: ' + c, 6000); };
@@ -430,7 +521,7 @@
   window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); instalarEvt = e; if (!$('#pPermisos').hidden) $('#pasoInstalar').hidden = false; });
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) { pararGPS(); if (recargar) location.reload(); return; }
-    if (!$('#pPrincipal').hidden) { iniciarGPS(); tick(); render(); enviarYa(); refrescarPerfil(); }
+    if (!$('#pPrincipal').hidden) { iniciarGPS(); tick(); render(); enviarYa(); refrescarPerfil(); revisarSalidaPendiente(); }
   });
   setInterval(function () { if (cfg && navigator.onLine && lista.some(function (c) { return !c.enviada; })) enviarYa(); }, 60000);
 
@@ -457,6 +548,7 @@
     if (h.v && h.s) return mostrarVincular(h);
     if (!cfg || !cfg.token) return mostrarVincular(h);
     lista = await HPVStore.todas();
+    try { preguntadas = (await HPVStore.get('salidaPreg')) || {}; } catch (e) { preguntadas = {}; }
     HPVStore.limpiar().catch(function () {});
     if (cfg.revocado) return mostrar('pRevocado');
     mostrarPrincipal();
