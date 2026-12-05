@@ -207,21 +207,30 @@ var Jornada = (function () {
     }
 
     var primeraE = null, ultimaS = null, completa = true, presencia = 0, des = 0, com = 0;
+    var tiene = {}, tarde = { S: 0, DI: 0, CI: 0 }, noTomo = [], descansoIncompleto = false;
     ss.forEach(function (s) {
       if (s.E && !primeraE) primeraE = s.E;
       if (s.S) ultimaS = s.S;
       if (s.E && s.S) presencia += Math.round((s.S.t - s.E.t) / 60000); else completa = false;
       if (!s.S) push(r.avisos, 'No registró su salida');
       var d = descansos(s); des += d.des; com += d.com;
+      if (d.avisos.length) descansoIncompleto = true;
       s.avisos.concat(d.avisos).forEach(function (a) { if (r.avisos.indexOf(a) < 0) r.avisos.push(a); });
       s.eventos.forEach(function (c) {
+        tiene[c.tipo] = 1;
         if (c.sitio && r.sitios.indexOf(c.sitio) < 0) r.sitios.push(c.sitio);
-        if (c.sinGPS) push(r.avisos, 'Checó sin ubicación (' + TIPOS[c.tipo].toLowerCase() + ')');
+        if (c.sinGPS && !c.despues) push(r.avisos, 'Checó sin ubicación (' + TIPOS[c.tipo].toLowerCase() + ')');
         else if (c.dentro === false) push(r.avisos, 'Checó fuera ' + (c.sitio ? 'de ' + c.sitio : 'del sitio') + (isFinite(c.dist) ? ' (' + fmtDist(c.dist) + ')' : '') + ': ' + TIPOS[c.tipo].toLowerCase());
-        if (c.despues) push(r.avisos, TIPOS[c.tipo] + ' registrada después: la hora la dio la persona');
+        if (c.despues && tarde[c.tipo] !== undefined) {
+          tarde[c.tipo]++;
+          push(r.avisos, c.tipo === 'S' ? 'Salida registrada después: la hora la dio la persona' :
+            (c.tipo === 'DI' ? 'Desayuno registrado' : 'Comida registrada') + ' al final del día: la hora la dio la persona');
+        }
+        (c.noTomo || []).forEach(function (k) { if (noTomo.indexOf(k) < 0) noTomo.push(k); });
         if (Math.abs(num(c.ajusteMin)) > 5) push(r.avisos, 'El reloj del teléfono estaba mal por ' + Math.abs(Math.round(num(c.ajusteMin))) + ' min (se corrigió la hora)');
       });
     });
+    noTomo.forEach(function (k) { push(r.avisos, k === 'descanso' ? 'Dijo que no tomó descanso' : 'Dijo que no tomó su ' + k); });
     r.desayunoMin = des; r.comidaMin = com; r.presenciaMin = presencia;
     if (primeraE) r.entrada = hhmm(primeraE.t, off);
     if (ultimaS) r.salida = hhmm(ultimaS.t, off);
@@ -231,6 +240,17 @@ var Jornada = (function () {
     var H = elegirHorario(emp && emp.horarios, entMin);
     r.horario = H ? H.nombre : '';
     r.st = esDescanso ? 'DT' : 'V';
+
+    // Descansos que le tocaban y no registró (si trabajó al menos 5 h; sin horario: 6 h sin ningún descanso)
+    var sinRegistrar = [], hayDes = tiene.DI || tiene.DF, hayCom = tiene.CI || tiene.CF;
+    if (H) {
+      if (H.desMin > 0 && presencia >= MIN_DESCANSO && !hayDes && noTomo.indexOf('desayuno') < 0) sinRegistrar.push('desayuno');
+      if (H.comMin > 0 && presencia >= MIN_DESCANSO && !hayCom && noTomo.indexOf('comida') < 0) sinRegistrar.push('comida');
+    } else if (presencia >= MIN_DESCANSO_SIN_HORARIO && !hayDes && !hayCom && !noTomo.length) sinRegistrar.push('descanso');
+    sinRegistrar.forEach(function (k) { push(r.avisos, k === 'descanso' ? 'No registró ningún descanso en más de 6 h' : 'No registró su ' + k); });
+    r.cuentas = { salidaTarde: tarde.S, descansoTarde: tarde.DI + tarde.CI, descansoSinRegistrar: sinRegistrar.length, noTomo: noTomo.length, sinSalida: !ultimaS || !completa ? 1 : 0 };
+    // Checador completo: entrada, descansos y salida registrados en su momento
+    r.completo = !!(primeraE && ultimaS && completa) && !tarde.S && !tarde.DI && !tarde.CI && !sinRegistrar.length && !descansoIncompleto;
 
     if (!H) {
       if (!eventual) push(r.avisos, 'Sin horario: no se calcularon retardo ni horas extra');
@@ -261,6 +281,34 @@ var Jornada = (function () {
       push(r.avisos, 'Sin salida completa: no se calcularon horas extra');
     }
     return r;
+  }
+
+  var MIN_DESCANSO = 300, MIN_DESCANSO_SIN_HORARIO = 360;
+  // Lo que le faltó registrar de descansos en una jornada que va o fue de 'min' minutos (también lo usa la app)
+  function descansosDebidos(H, min, ya) {
+    ya = ya || {};
+    var hayDes = ya.DI || ya.DF, hayCom = ya.CI || ya.CF, f = [];
+    if (H) {
+      if (H.desMin > 0 && min >= MIN_DESCANSO && !hayDes) f.push({ k: 'desayuno', ini: 'DI', fin: 'DF', dur: H.desMin });
+      if (H.comMin > 0 && min >= MIN_DESCANSO && !hayCom) f.push({ k: 'comida', ini: 'CI', fin: 'CF', dur: H.comMin });
+    } else if (min >= MIN_DESCANSO_SIN_HORARIO && !hayDes && !hayCom) f.push({ k: 'descanso', ini: 'CI', fin: 'CF', dur: 30 });
+    return f;
+  }
+
+  // ---- Resumen de la semana de una persona (para R.H. y los reconocimientos) ----
+  function resumen(dias) {
+    var o = { trabajados: 0, completos: 0, salidasOlvidadas: 0, salidasTarde: 0, descansosTarde: 0, descansosSinRegistrar: 0, noTomo: 0, retardos: 0 };
+    (dias || []).forEach(function (d) {
+      if (!d.st || d.st === 'D' || d.st === 'F' || d.sinChecadas) return;
+      o.trabajados++;
+      if (d.completo) o.completos++;
+      if (d.retardoMin > 0 && d.st === 'T') o.retardos++;
+      var c = d.cuentas || {};
+      o.salidasOlvidadas += num(c.sinSalida); o.salidasTarde += num(c.salidaTarde);
+      o.descansosTarde += num(c.descansoTarde); o.descansosSinRegistrar += num(c.descansoSinRegistrar); o.noTomo += num(c.noTomo);
+    });
+    o.reconocimiento = o.trabajados >= 3 && o.completos === o.trabajados;
+    return o;
   }
 
   function push(arr, a) { if (arr.indexOf(a) < 0) arr.push(a); }
@@ -296,14 +344,14 @@ var Jornada = (function () {
     if (porSemana && trabajados > porSemana && !(emp.descanso && emp.descanso.length)) {
       avisos.push('Trabajó ' + trabajados + ' días: revisa cuál fue su descanso');
     }
-    return { dias: dias, avisos: avisos };
+    return { dias: dias, avisos: avisos, resumen: resumen(dias) };
   }
 
   return {
     TIPOS: TIPOS, DEFAULTS: DEFAULTS,
     parseHM: parseHM, parseDias: parseDias, opciones: opciones, horario: horario, elegirHorario: elegirHorario,
     distancia: distancia, sitioCercano: sitioCercano, sesiones: sesiones, descansos: descansos,
-    dia: dia, semana: semana, local: local, medianoche: medianoche, hhmm: hhmm, sumarDias: sumarDias, dowDe: dowDe,
+    dia: dia, semana: semana, resumen: resumen, descansosDebidos: descansosDebidos, local: local, medianoche: medianoche, hhmm: hhmm, sumarDias: sumarDias, dowDe: dowDe,
     sinAcentos: sinAcentos, conCfg: conCfg
   };
 })();
@@ -314,11 +362,11 @@ var Jornada = (function () {
    Los teléfonos no ven el Sheet: mandan sus checadas con una llave propia.
    ====================================================================== */
 // Permiso para adjuntar el Excel en el correo semanal: DriveApp.getFileById
-var VERSION_SERVIDOR = '1.1.0';
+var VERSION_SERVIDOR = '1.2.0';
 
 var H = {
   config: 'Config', sitios: 'Sitios', horarios: 'Horarios', personal: 'Personal',
-  tel: 'Teléfonos', checadas: 'Checadas', hoy: 'Hoy', dias: 'Días'
+  tel: 'Teléfonos', checadas: 'Checadas', hoy: 'Hoy', dias: 'Días', semana: 'Semana'
 };
 
 var COLS = {
@@ -327,16 +375,17 @@ var COLS = {
   'Horarios': ['Horario', 'Entrada', 'Salida', 'Desayuno (min)', 'Comida (min)', 'Aviso desayuno', 'Aviso comida', 'Notas'],
   'Personal': ['Clave', 'Nombre', 'Equipo', 'Sitio', 'Horario', 'Días de descanso', 'Días por semana', 'Correo', 'Activo'],
   'Teléfonos': ['Código', 'Clave', 'Nombre', 'Creado', 'Vence', 'Estado', 'Huella', 'Teléfono', 'Vinculado', 'Último contacto', 'Versión'],
-  'Checadas': ['ID', 'Clave', 'Nombre', 'Checada', 'Fecha', 'Hora', 'Hora del teléfono', 'Recibida', 'Ajuste reloj (min)', 'Latitud', 'Longitud', 'Precisión (m)', 'Sitio', 'Distancia (m)', 'En el sitio', 'Mapa', 'Llegó tarde al Sheet', 'tipo', 't', 'Anulada', 'Registrada después'],
+  'Checadas': ['ID', 'Clave', 'Nombre', 'Checada', 'Fecha', 'Hora', 'Hora del teléfono', 'Recibida', 'Ajuste reloj (min)', 'Latitud', 'Longitud', 'Precisión (m)', 'Sitio', 'Distancia (m)', 'En el sitio', 'Mapa', 'Llegó tarde al Sheet', 'tipo', 't', 'Anulada', 'Registrada después', 'Descansos no tomados'],
   'Hoy': ['Clave', 'Nombre', 'Equipo', 'Cómo va', 'Desde', 'Entrada', 'Lugar', 'Mapa', 'Avisos'],
-  'Días': ['Fecha', 'Clave', 'Nombre', 'Equipo', 'Código', 'Horas extra', 'Entrada', 'Salida', 'Horas en el trabajo', 'Desayuno (min)', 'Comida (min)', 'Retardo (min)', 'Horario', 'Sitios', 'Avisos']
+  'Días': ['Fecha', 'Clave', 'Nombre', 'Equipo', 'Código', 'Horas extra', 'Entrada', 'Salida', 'Horas en el trabajo', 'Desayuno (min)', 'Comida (min)', 'Retardo (min)', 'Horario', 'Sitios', 'Avisos'],
+  'Semana': ['Clave', 'Nombre', 'Equipo', 'Días trabajados', 'Días con checador completo', 'Salidas sin registrar', 'Salidas registradas después', 'Descansos registrados al final del día', 'Descansos sin registrar', 'Dijo que no tomó descanso', 'Retardos', 'Reconocimiento']
 };
 // Columnas que se guardan como texto (0 = primera) para que Sheets no las convierta en fechas
 var TEXTO = {
   'Config': [1], 'Horarios': [1, 2, 5, 6], 'Personal': [0, 5], 'Teléfonos': [0, 1, 3, 4, 8, 9, 10],
-  'Checadas': [0, 4, 5, 6, 7, 19], 'Hoy': [4, 5], 'Días': [0, 1, 6, 7]
+  'Checadas': [0, 4, 5, 6, 7, 19], 'Hoy': [4, 5], 'Días': [0, 1, 6, 7], 'Semana': [0]
 };
-var FILA_ENCABEZADO = { 'Días': 3 };
+var FILA_ENCABEZADO = { 'Días': 3, 'Semana': 3 };
 
 var CONFIG_INICIAL = [
   ['Zona horaria', 'America/Mexico_City', 'No la cambies.'],
@@ -565,8 +614,9 @@ function recibir_(req) {
       // "Deshacer" en el teléfono: la checada se queda en el Sheet, marcada como anulada
       if (c.tipo === 'ANULAR') { var ref = String(c.ref || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64); if (ref) anular.push(ref); return; }
       if (ya[id] || !Jornada.TIPOS[c.tipo] || !isFinite(Number(c.t))) return;
-      // Salida que la persona registró después ("¿A qué hora saliste ayer?"): la hora la dio ella, no se corrige el reloj
-      var desp = c.despues === true && c.tipo === 'S';
+      // Salida o descanso que la persona registró después (la hora la dio ella): no se corrige el reloj
+      var desp = c.despues === true && ['S', 'DI', 'DF', 'CI', 'CF'].indexOf(c.tipo) >= 0;
+      var noTomo = c.tipo === 'S' && Array.isArray(c.noTomo) ? c.noTomo.filter(function (k, i, l) { return ['desayuno', 'comida', 'descanso'].indexOf(k) >= 0 && l.indexOf(k) === i; }).slice(0, 3) : [];
       if (desp && !(Number(c.t) < now + 120000 && Number(c.t) > now - 8 * 86400000)) return;
       ya[id] = 1;
       var tTel = Number(c.t), t = corrige && !desp ? tTel + delta : tTel;
@@ -580,7 +630,7 @@ function recibir_(req) {
         hayPos ? lat : '', hayPos ? lng : '', hayPos ? Math.round(acc) : '',
         sc ? sc.nombre : '', sc ? sc.dist : '', sc ? (sc.dentro ? 'Sí' : 'No') : (hayPos ? '—' : 'Sin GPS'),
         hayPos ? '=HYPERLINK("https://www.google.com/maps?q=' + lat + ',' + lng + '","Ver mapa")' : '',
-        now - t > 10 * 60000 ? 'Sí' : 'No', c.tipo, t, '', desp ? 'Sí' : ''
+        now - t > 10 * 60000 ? 'Sí' : 'No', c.tipo, t, '', desp ? 'Sí' : '', noTomo.join(', ')
       ]);
     });
     var marcaAnulada = fmt_(new Date(now), tz, 'yyyy-MM-dd HH:mm:ss'), ai = col_('Checadas', 'Anulada'), anuladas = 0;
@@ -690,15 +740,17 @@ function calcularSemana_(lunes) {
     (por[String(r[C('Clave')])] = por[String(r[C('Clave')])] || []).push({
       tipo: String(r[C('tipo')]), t: t, sitio: String(r[C('Sitio')] || ''),
       dentro: en === 'Sí' ? true : en === 'No' ? false : undefined, dist: n_(r[C('Distancia (m)')], NaN),
-      sinGPS: en === 'Sin GPS', ajusteMin: n_(r[C('Ajuste reloj (min)')], 0), despues: String(r[C('Registrada después')]) === 'Sí'
+      sinGPS: en === 'Sin GPS', ajusteMin: n_(r[C('Ajuste reloj (min)')], 0), despues: String(r[C('Registrada después')]) === 'Sí',
+      noTomo: String(r[C('Descansos no tomados')] || '').split(/\s*,\s*/).filter(Boolean)
     });
   });
-  var horarios = leerHorarios_(), personal = leerPersonal_(), out = [], vistos = {};
+  var horarios = leerHorarios_(), personal = leerPersonal_(), out = [], vistos = {}, resumen = [];
   personal.forEach(function (e) {
     vistos[e.clave] = 1;
     if (!e.activo && !por[e.clave]) return;
     var emp = { horarios: e.horarios.map(function (n) { return horarios[n]; }).filter(Boolean), descanso: e.descanso, diasSemana: e.diasSemana };
     var w = Jornada.semana(emp, por[e.clave] || [], fechas, jc);
+    if (w.resumen.trabajados) resumen.push({ clave: e.clave, nombre: e.nombre, equipo: e.equipo, r: w.resumen });
     w.dias.forEach(function (d, i) {
       var av = d.avisos.slice(); if (i === 6) w.avisos.forEach(function (x) { av.push(x); });
       out.push([d.fecha, e.clave, e.nombre, e.equipo, d.st, d.h || '', d.entrada, d.salida,
@@ -715,7 +767,17 @@ function calcularSemana_(lunes) {
   sd.getRange(2, 1).setValue('Lunes ' + lunes).setNumberFormat('@');
   sd.getRange(3, 1, 1, COLS['Días'].length).setValues([COLS['Días']]);
   escribir_(sd, 4, out, TEXTO['Días']);
-  return { lunes: lunes, filas: out.length, personas: personal.filter(function (e) { return e.activo; }).length,
+  // Hoja Semana: una fila por persona que trabajó, con su checador y el reconocimiento
+  var sw = hoja_(H.semana);
+  sw.clearContents();
+  sw.getRange(1, 1).setValue('Semana del ' + etiquetaSemana_(lunes) + ' · checador completo = entrada, descansos y salida registrados en su momento, al menos 3 días');
+  sw.getRange(2, 1).setValue('Lunes ' + lunes).setNumberFormat('@');
+  sw.getRange(3, 1, 1, COLS['Semana'].length).setValues([COLS['Semana']]);
+  escribir_(sw, 4, resumen.map(function (x) {
+    var r = x.r;
+    return [x.clave, x.nombre, x.equipo, r.trabajados, r.completos, r.salidasOlvidadas, r.salidasTarde, r.descansosTarde, r.descansosSinRegistrar, r.noTomo, r.retardos, r.reconocimiento ? '⭐ Checador completo' : ''];
+  }), TEXTO['Semana']);
+  return { lunes: lunes, filas: out.length, personas: personal.filter(function (e) { return e.activo; }).length, resumen: resumen,
     revisar: out.filter(function (r) { return r[14] && r[14] !== 'Sin checadas' && r[4] !== 'D'; }).length };
 }
 
@@ -774,10 +836,34 @@ function enviarResumenSemanal() {
   var adjunto = exportarDias_('Checadas ' + etiqueta + '.xlsx');
   var html = '<p>Hola,</p><p>Va el resumen de checadas de la semana del <b>' + etiqueta + '</b>.</p>' +
     '<ul><li>' + res.personas + ' personas</li><li>' + res.revisar + ' días con algo que revisar</li></ul>' +
-    '<p>Súbelo a la Nómina HPV con el botón <b>Importar checadas</b>. El detalle de cada checada, con su mapa, está en el Sheet.</p>' +
+    htmlReconocimientos_(res.resumen, etiqueta) +
+    '<p>Súbelo a la Nómina HPV con el botón <b>Importar checadas</b>. El detalle de cada checada, con su mapa, está en el Sheet (hojas Días y Semana).</p>' +
     '<p style="color:#666">Checador HPV · Hidropool Vallarta</p>';
   MailApp.sendEmail({ to: cfg.correos.join(','), subject: 'Checadas de la semana del ' + etiqueta, htmlBody: html, attachments: [adjunto], name: 'Checador HPV' });
   return { enviado: true, a: cfg.correos, archivo: adjunto.getName() };
+}
+// Quién tuvo el checador completo (para reconocerlo) y con quién hay que platicar
+function htmlReconocimientos_(resumen, etiqueta) {
+  var esc = function (s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+  resumen = resumen || [];
+  var bien = resumen.filter(function (x) { return x.r.reconocimiento; }).map(function (x) { return x.nombre; });
+  var lista = function (a) { return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' y ' + a[a.length - 1]; };
+  var h = '<h3 style="color:#152362">⭐ Reconocimientos de la semana</h3>';
+  if (bien.length) {
+    h += '<p>Tuvieron su <b>checador completo</b> (entrada, descansos y salida en su momento, todos los días que trabajaron): <b>' + esc(lista(bien)) + '</b>.</p>' +
+      '<p>Mensaje para el grupo, listo para copiar:</p><blockquote style="border-left:4px solid #4B72B2;margin:0;padding:6px 12px;background:#f4f6fb">⭐ Checador completo de la semana del ' + esc(etiqueta) + ': ' + esc(lista(bien)) + '. ¡Gracias por registrar todo a tiempo! 💪</blockquote>';
+  } else h += '<p>Esta semana nadie tuvo el checador completo.</p>';
+  var platicar = resumen.map(function (x) {
+    var r = x.r, p = [];
+    if (r.salidasOlvidadas) p.push(r.salidasOlvidadas + (r.salidasOlvidadas === 1 ? ' salida sin registrar' : ' salidas sin registrar'));
+    if (r.salidasTarde) p.push(r.salidasTarde + (r.salidasTarde === 1 ? ' salida registrada al día siguiente' : ' salidas registradas al día siguiente'));
+    if (r.descansosSinRegistrar) p.push(r.descansosSinRegistrar + (r.descansosSinRegistrar === 1 ? ' descanso sin registrar' : ' descansos sin registrar'));
+    if (r.descansosTarde) p.push(r.descansosTarde + (r.descansosTarde === 1 ? ' descanso registrado hasta la salida' : ' descansos registrados hasta la salida'));
+    if (r.noTomo) p.push('dijo ' + r.noTomo + (r.noTomo === 1 ? ' vez' : ' veces') + ' que no tomó descanso (revisa si se le debe ese tiempo)');
+    return p.length ? '<li><b>' + esc(x.nombre) + '</b> (' + esc(x.equipo) + '): ' + esc(p.join('; ')) + '</li>' : '';
+  }).filter(Boolean);
+  if (platicar.length) h += '<h3 style="color:#152362">Para platicar</h3><ul>' + platicar.join('') + '</ul>';
+  return h;
 }
 function exportarDias_(nombre) {
   var ss = ss_(), sh = hoja_(H.dias);
