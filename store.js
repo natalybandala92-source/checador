@@ -1,6 +1,6 @@
 /* Guardado en el teléfono (o la tablet) y envío al servidor. Lo usan las páginas y el service worker.
    HPVStore: el teléfono de una persona. HPVTablet: la tablet fija de un sitio (checadas de varias personas). */
-var APP_VERSION = '1.3.0';
+var APP_VERSION = '1.3.1';
 function crearHPVStore(NOMBRE) {
   'use strict';
   var VER = 1;

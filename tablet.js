@@ -1,6 +1,20 @@
 /* Checador HPV · tablet fija de un sitio: cada quien toca su nombre, pone su NIP, se toma su foto y checa. */
 (function () {
   'use strict';
+  // El navegador todavía tiene guardada la versión anterior (sin tablet): espera la nueva y recarga (máximo 3 veces)
+  if (typeof HPVTablet === 'undefined') {
+    var veces = +(sessionStorage.getItem('checador-recargas') || 0);
+    if (veces < 3) {
+      sessionStorage.setItem('checador-recargas', String(veces + 1));
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.addEventListener('controllerchange', function () { location.reload(); });
+        navigator.serviceWorker.register('sw.js').then(function (r) { return r.update(); }).catch(function () {});
+      }
+      setTimeout(function () { location.reload(); }, 6000);
+    }
+    return;
+  }
+  sessionStorage.removeItem('checador-recargas');
   var $ = function (s) { return document.querySelector(s); };
   var DB = HPVTablet;
   var ETQ = { E: 'Entrada', DI: 'Salí a desayunar', DF: 'Regresé del desayuno', CI: 'Salí a comer', CF: 'Regresé de comer', L: 'Llegué a otro lugar', S: 'Salida' };
