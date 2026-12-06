@@ -1,8 +1,9 @@
-/* Guardado en el teléfono y envío al servidor. Lo usan la página y el service worker. */
-var APP_VERSION = '1.2.0';
-var HPVStore = (function () {
+/* Guardado en el teléfono (o la tablet) y envío al servidor. Lo usan las páginas y el service worker.
+   HPVStore: el teléfono de una persona. HPVTablet: la tablet fija de un sitio (checadas de varias personas). */
+var APP_VERSION = '1.3.0';
+function crearHPVStore(NOMBRE) {
   'use strict';
-  var NOMBRE = 'checador-hpv', VER = 1;
+  var VER = 1;
 
   function abrir() {
     return new Promise(function (res, rej) {
@@ -41,7 +42,7 @@ var HPVStore = (function () {
     var set_ = {}; ids.forEach(function (i) { set_[i] = 1; });
     return todas().then(function (l) {
       var cambia = l.filter(function (c) { return set_[c.id] && !c.enviada; });
-      cambia.forEach(function (c) { c.enviada = true; c.enviadaEn = cuando; });
+      cambia.forEach(function (c) { c.enviada = true; c.enviadaEn = cuando; delete c.foto; }); // la foto ya está en el Drive
       return cambia.length ? guardarVarias(cambia) : null;
     });
   }
@@ -75,11 +76,12 @@ var HPVStore = (function () {
       if (cfg.revocado) return { ok: false, error: 'token' };
       var total = 0;
       for (var vuelta = 0; vuelta < 10; vuelta++) {
-        var pend = (await pendientes()).slice(0, 100);
+        var pend = await pendientes();
+        pend = pend.slice(0, pend.some(function (c) { return c.foto; }) ? 8 : 100); // con fotos, de pocas en pocas
         if (!pend.length) break;
         var j = await post(cfg.servidor, {
           accion: 'checadas', token: cfg.token, version: APP_VERSION, enviadoEn: Date.now(),
-          checadas: pend.map(function (c) { return { id: c.id, tipo: c.tipo, t: c.t, lat: c.lat, lng: c.lng, acc: c.acc, despues: c.despues || undefined, ref: c.ref || undefined, noTomo: c.noTomo && c.noTomo.length ? c.noTomo : undefined }; })
+          checadas: pend.map(function (c) { return { id: c.id, clave: c.clave || undefined, tipo: c.tipo, t: c.t, lat: c.lat, lng: c.lng, acc: c.acc, despues: c.despues || undefined, ref: c.ref || undefined, noTomo: c.noTomo && c.noTomo.length ? c.noTomo : undefined, foto: c.foto || undefined }; })
         });
         if (!j || !j.ok) {
           if (j && j.error === 'token') { cfg.revocado = true; await set('cfg', cfg); }
@@ -87,6 +89,7 @@ var HPVStore = (function () {
         }
         await marcarEnviadas(j.recibidas || [], Date.now());
         if (j.perfil) { cfg.perfil = j.perfil; }
+        if (j.tablet) { cfg.tablet = j.tablet; cfg.tabletEn = Date.now(); }
         if (j.serverTime) cfg.reloj = { desfaseMin: Math.round((Date.now() - j.serverTime) / 60000), en: Date.now() };
         await set('cfg', cfg);
         total += (j.recibidas || []).length;
@@ -99,4 +102,6 @@ var HPVStore = (function () {
 
   return { get: get, set: set, del: del, todas: todas, guardar: guardar, guardarVarias: guardarVarias,
     pendientes: pendientes, marcarEnviadas: marcarEnviadas, limpiar: limpiar, enviar: enviar, post: post };
-})();
+}
+var HPVStore = crearHPVStore('checador-hpv');
+var HPVTablet = crearHPVStore('checador-hpv-tablet');

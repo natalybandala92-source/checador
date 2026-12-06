@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#152362">
+<meta name="color-scheme" content="light">
+<title>Checador Hidropool · Tablet</title>
+<link rel="manifest" href="tablet.webmanifest">
+<link rel="icon" href="icon-192.png">
+<style>
+/* La tablet fija junto a los lockers: el reloj checador de pared. Se usa de pie, de paso, con prisa:
+   nombres grandes para tocar, teclado grande para el NIP, y una palomita enorme cuando quedó.
+   Azul marino #152362, azul #4B72B2 y blanco. Oswald para horas, nombres y botones; Open Sans para texto. */
+@font-face{font-family:Oswald;src:url(fonts/oswald-500.woff2) format('woff2');font-weight:500;font-display:swap}
+@font-face{font-family:Oswald;src:url(fonts/oswald-600.woff2) format('woff2');font-weight:600;font-display:swap}
+@font-face{font-family:'Open Sans';src:url(fonts/opensans-400.woff2) format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:'Open Sans';src:url(fonts/opensans-600.woff2) format('woff2');font-weight:600;font-display:swap}
+@font-face{font-family:'Open Sans';src:url(fonts/opensans-700.woff2) format('woff2');font-weight:700;font-display:swap}
+:root{--navy:#152362;--azul:#4B72B2;--cielo:#e8eef8;--tinta:#141b33;--gris:#5a6480;--linea:#cfd8ea;--ok:#13795b;--warn:#a85d00;--mal:#b3261e;--bg:#f4f6fb}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--tinta);font:17px/1.5 'Open Sans',system-ui,sans-serif;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+body{min-height:100dvh;overflow-x:clip}
+[hidden]{display:none!important}
+h1,h2{font-family:Oswald,sans-serif;font-weight:600;line-height:1.1;margin:0}
+button{font:inherit;cursor:pointer;touch-action:manipulation}
+
+.band{background:var(--navy);color:#fff;position:relative;padding:calc(12px + env(safe-area-inset-top)) 28px 46px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.marca{font:500 17px/1.2 Oswald,sans-serif;letter-spacing:.02em;opacity:.9}
+.marca b{font-weight:600;opacity:1}
+.pill{border:1.5px solid rgba(255,255,255,.45);background:transparent;color:#fff;border-radius:999px;padding:7px 14px;font-size:14px;font-weight:600;min-height:38px;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.pill i{width:10px;height:10px;border-radius:50%;background:#7fd1a8;display:inline-block}
+.pill.pend i{background:#ffc25a}.pill.off i{background:#ff8a80}
+.hora{display:flex;align-items:baseline;gap:18px;flex-wrap:wrap;margin-top:4px}
+.reloj{font:600 clamp(64px,11vw,104px)/1 Oswald,sans-serif;display:flex;align-items:baseline;gap:10px;font-variant-numeric:tabular-nums}
+.reloj small{font:500 24px/1 Oswald,sans-serif;opacity:.8}
+.fecha{margin:0;font-size:20px;opacity:.88}
+.ola{position:absolute;left:0;right:0;bottom:-1px;width:100%;height:36px;display:block}
+
+main{padding:4px 24px calc(20px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px}
+.instr{font:600 26px/1.2 Oswald,sans-serif;color:var(--navy);margin:0}
+.aviso{background:#fde8e6;color:#7a1a14;border-radius:12px;padding:12px 16px;font-weight:600;margin:0}
+.gente{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px}
+.tile{border:2px solid var(--linea);background:#fff;border-radius:18px;padding:16px 16px 14px;text-align:left;display:grid;gap:6px;min-height:118px;box-shadow:0 4px 0 #dfe6f3;color:var(--tinta)}
+.tile:active{transform:translateY(3px);box-shadow:none}
+.tile .nom{font:600 30px/1.05 Oswald,sans-serif;color:var(--navy);overflow-wrap:anywhere}
+.tile .est{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600;color:var(--gris)}
+.tile .est b{width:12px;height:12px;border-radius:50%;flex:none;background:#c5cde0}
+.tile.dentro{border-color:#8fd0b6}.tile.dentro .est b{background:#13a074}.tile.dentro .est{color:var(--ok)}
+.tile.pausa{border-color:#f2c46b}.tile.pausa .est b{background:#f0a400}.tile.pausa .est{color:var(--warn)}
+.tile.salio .est b{background:var(--azul)}
+.pie{color:var(--gris);font-size:14px;text-align:center;margin:6px 0 0}
+.link{background:none;border:0;color:var(--azul);font-weight:600;text-decoration:underline;padding:10px;min-height:44px}
+
+.btn{border:0;border-radius:16px;min-height:64px;padding:12px 18px;font:600 24px/1.15 Oswald,sans-serif;display:flex;align-items:center;justify-content:center;gap:10px;text-align:center;width:100%}
+.btn.grande{min-height:92px;font-size:32px}
+.btn.primario{background:var(--azul);color:#fff;box-shadow:0 6px 0 #34558c}
+.btn.salida{background:var(--navy);color:#fff;box-shadow:0 6px 0 #0a1238}
+.btn.sec{background:var(--cielo);color:var(--navy);box-shadow:0 4px 0 #c3cfe6}
+.btn:active{transform:translateY(4px);box-shadow:none}
+.btn:disabled{opacity:.55}
+.btn:focus-visible,.tile:focus-visible,.pill:focus-visible,.link:focus-visible,input:focus-visible,.tecla:focus-visible{outline:3px solid #f5c04a;outline-offset:2px}
+.acciones{display:grid;gap:14px}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+
+.cubre{position:fixed;inset:0;background:rgba(10,16,40,.78);display:grid;place-items:center;z-index:20;padding:20px;overflow:auto}
+.caja{background:#fff;border-radius:22px;padding:24px;max-width:560px;width:100%;text-align:center;display:grid;gap:14px}
+.caja h2{font-size:34px;color:var(--navy)}
+.caja p{margin:0}
+.error{color:var(--mal);font-weight:600;min-height:1.5em;margin:0}
+
+.nip{max-width:820px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:22px;text-align:center}
+.nip .lado{display:grid;gap:12px;justify-items:center}
+.cara{width:190px;height:190px;border-radius:50%;overflow:hidden;background:var(--cielo);border:5px solid var(--cielo);position:relative}
+.cara video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.cara span{position:absolute;inset:0;display:grid;place-items:center;font:600 64px Oswald,sans-serif;color:var(--azul)}
+.nota{color:var(--gris);font-size:15px}
+.puntos{display:flex;gap:18px;justify-content:center;margin:4px 0}
+.puntos i{width:24px;height:24px;border-radius:50%;border:3px solid var(--navy)}
+.puntos i.on{background:var(--navy)}
+.puntos.mal{animation:sacude .35s}
+@keyframes sacude{25%{transform:translateX(-10px)}50%{transform:translateX(10px)}75%{transform:translateX(-6px)}}
+.teclado{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.tecla{min-height:74px;border:0;border-radius:16px;background:var(--cielo);color:var(--navy);font:600 34px/1 Oswald,sans-serif;box-shadow:0 4px 0 #c3cfe6}
+.tecla:active{transform:translateY(4px);box-shadow:none}
+.tecla.chica{font-size:20px}
+@media (max-width:700px){.nip{grid-template-columns:1fr}.cara{width:130px;height:130px}}
+
+.listo .palomita{width:120px;height:120px;border-radius:50%;background:var(--ok);color:#fff;display:grid;place-items:center;margin:0 auto;font:600 76px/1 Oswald,sans-serif}
+.listo h2{font-size:38px}
+.listo .que{font:600 30px/1.2 Oswald,sans-serif;color:var(--tinta)}
+
+.dfila{border:2px solid var(--linea);border-radius:14px;padding:10px 12px 12px;margin:0;display:grid;gap:10px;text-align:left}
+.dfila legend{font:600 22px/1.2 Oswald,sans-serif;color:var(--navy);padding:0 6px}
+.sino{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sino .btn{min-height:56px;font-size:21px;box-shadow:none;border:2px solid transparent}
+.sino .btn.on{border-color:var(--navy);background:var(--azul);color:#fff}
+.dhora{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.dhora label{display:grid;gap:4px;font-size:15px;font-weight:600;color:var(--gris)}
+.dhora input,.dhora select,.caja input[type=time]{font:600 26px/1 Oswald,sans-serif;padding:10px;border:2px solid var(--linea);border-radius:12px;color:var(--navy);background:#fff;width:100%;text-align:center}
+
+.contenido{max-width:620px;margin:0 auto;padding:26px 24px;display:flex;flex-direction:column;gap:16px}
+.contenido h1{font-size:36px;color:var(--navy)}
+.contenido p{margin:0}
+label{font-weight:700}
+#codigo{font:600 40px/1 Oswald,sans-serif;letter-spacing:.3em;text-align:center;width:100%;padding:14px;border:2px solid var(--linea);border-radius:14px;color:var(--navy)}
+.paso{display:flex;gap:14px;align-items:center;border:1.5px solid var(--linea);border-radius:14px;padding:12px 16px}
+.paso p{flex:1}.paso .hecho{color:var(--ok);font-weight:700;white-space:nowrap}
+.paso .btn{min-height:52px;font-size:20px;padding:8px 16px;width:auto}
+.mas{text-align:left}.mas dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;margin:0}.mas dt{color:var(--gris)}.mas dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+#toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translate(-50%,40px);opacity:0;visibility:hidden;transition:transform .25s,opacity .25s,visibility .25s;background:var(--tinta);color:#fff;padding:14px 18px;border-radius:12px;font-weight:600;max-width:min(92vw,560px);z-index:40;text-align:center;font-size:18px}
+#toast.on{transform:translate(-50%,0);opacity:1;visibility:visible}
+@media (prefers-reduced-motion:reduce){.puntos.mal{animation:none}}
+</style>
+</head>
+<body>
+
+<!-- Vincular la tablet -->
+<section id="tVincular" hidden>
+  <header class="band">
+    <div class="top"><span class="marca">Hidropool · Checador · <b>Tablet</b></span></div>
+    <div class="hora"><div class="reloj" data-reloj>--:--</div></div>
+    <svg class="ola" viewBox="0 0 400 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 22 Q50 4 100 22 T200 22 T300 22 T400 22 V40 H0Z" fill="#4B72B2"/><path d="M0 30 Q50 16 100 30 T200 30 T300 30 T400 30 V40 H0Z" fill="#f4f6fb"/></svg>
+  </header>
+  <div class="contenido">
+    <h1>Vincula esta tablet</h1>
+    <p id="vTxt">Escribe el código de 6 números de la tablet. Lo genera R.H. en el Sheet: Checador HPV → Vincular la tablet de un sitio.</p>
+    <label for="codigo">Código de la tablet</label>
+    <input id="codigo" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" placeholder="000000">
+    <button id="btnVincular" class="btn primario">Vincular</button>
+    <p id="vErr" class="error" role="alert"></p>
+    <p class="pie" id="vVer"></p>
+  </div>
+</section>
+
+<!-- Preparar la tablet -->
+<section id="tPermisos" hidden>
+  <div class="contenido">
+    <h1 id="hola">Tablet lista</h1>
+    <p>Tres pasos para dejarla en la pared:</p>
+    <div class="paso"><p><b>Cámara</b><br>Toma una foto cada vez que alguien checa, para que nadie cheque por otro.</p><button id="permCam" class="btn sec">Permitir</button><span id="okCam" class="hecho" hidden>Listo ✓</span></div>
+    <div class="paso" id="pasoInstalar"><p><b>Ícono en la pantalla</b><br>Para que abra a pantalla completa.</p><button id="permInst" class="btn sec">Instalar</button><span id="okInst" class="hecho" hidden>Listo ✓</span></div>
+    <div class="paso"><p><b>Fijar la pantalla</b><br>Ajustes → Seguridad → Fijar aplicaciones (o «Anclar ventanas» en Samsung). Luego abre el checador, toca el botón de recientes y elige Fijar.</p></div>
+    <button id="btnEmpezar" class="btn primario grande">Empezar</button>
+  </div>
+</section>
+
+<!-- Tablero -->
+<section id="tTablero" hidden>
+  <header class="band">
+    <div class="top"><span class="marca">Hidropool · Checador · <b id="sitio"></b></span><button id="pill" class="pill" aria-live="polite"><i></i><span>…</span></button></div>
+    <div class="hora"><div class="reloj" data-reloj aria-label="Hora actual">--:--</div><p class="fecha" id="fecha"></p></div>
+    <svg class="ola" viewBox="0 0 400 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 22 Q50 4 100 22 T200 22 T300 22 T400 22 V40 H0Z" fill="#4B72B2"/><path d="M0 30 Q50 16 100 30 T200 30 T300 30 T400 30 V40 H0Z" fill="#f4f6fb"/></svg>
+  </header>
+  <main>
+    <p id="avisoTab" class="aviso" role="status" hidden></p>
+    <h2 class="instr">Toca tu nombre para checar</h2>
+    <div id="gente" class="gente"></div>
+    <p class="pie">Las checadas se guardan aunque no haya internet y se mandan solas. <button id="btnMas" class="link">Más opciones</button></p>
+  </main>
+</section>
+
+<!-- Ya no vinculada -->
+<section id="tRevocado" hidden>
+  <div class="contenido">
+    <h1>Esta tablet ya no está vinculada</h1>
+    <p>Pídele a R.H. un código nuevo de tablet. Lo que se checó y no se mandó sigue guardado aquí.</p>
+    <button id="btnOtroCodigo" class="btn primario">Escribir un código nuevo</button>
+  </div>
+</section>
+
+<!-- NIP -->
+<div id="tNip" class="cubre" hidden><div class="caja nip" role="dialog" aria-labelledby="nNombre">
+  <div class="lado">
+    <div class="cara"><video id="cam" playsinline muted autoplay></video><span id="camSin" hidden>?</span></div>
+    <h2 id="nNombre"></h2>
+    <p class="nota" id="nNota">Mira a la cámara: se toma una foto al checar.</p>
+  </div>
+  <div class="lado">
+    <p id="nTxt" style="font-weight:600;font-size:20px">Escribe tu NIP</p>
+    <div class="puntos" id="puntos" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <p id="nErr" class="error" role="alert"></p>
+    <div class="teclado" id="teclado">
+      <button class="tecla" data-k="1">1</button><button class="tecla" data-k="2">2</button><button class="tecla" data-k="3">3</button>
+      <button class="tecla" data-k="4">4</button><button class="tecla" data-k="5">5</button><button class="tecla" data-k="6">6</button>
+      <button class="tecla" data-k="7">7</button><button class="tecla" data-k="8">8</button><button class="tecla" data-k="9">9</button>
+      <button class="tecla chica" data-k="x">Cancelar</button><button class="tecla" data-k="0">0</button><button class="tecla chica" data-k="b" aria-label="Borrar">Borrar</button>
+    </div>
+  </div>
+  <canvas id="lienzo" hidden></canvas>
+</div></div>
+
+<!-- Qué quiere checar -->
+<div id="tAcc" class="cubre" hidden><div class="caja" role="dialog" aria-labelledby="aNombre">
+  <h2 id="aNombre"></h2>
+  <p id="aEstado" style="font-size:19px;color:var(--gris);font-weight:600"></p>
+  <div id="aBotones" class="acciones"></div>
+  <button id="aCancelar" class="link">Cancelar</button>
+</div></div>
+
+<!-- Salida que faltó de otro día -->
+<div id="tSalida" class="cubre" hidden><div class="caja" role="dialog" aria-labelledby="sTitulo">
+  <h2 id="sTitulo">Te faltó checar tu salida</h2>
+  <p id="sTxt"></p>
+  <label for="sHora" style="font-weight:600">¿A qué hora saliste?</label>
+  <input id="sHora" type="time">
+  <p id="sErr" class="error" role="alert"></p>
+  <button id="btnSGuardar" class="btn primario">Guardar mi salida</button>
+  <button id="btnSNo" class="link">No me acuerdo</button>
+  <p class="pie" style="margin:0">R.H. verá que la registraste después.</p>
+</div></div>
+
+<!-- Descansos que no registró (al checar la salida) -->
+<div id="tDesc" class="cubre" hidden><div class="caja" role="dialog" aria-labelledby="dsTitulo" style="max-height:94vh;overflow:auto">
+  <h2 id="dsTitulo">Antes de tu salida</h2>
+  <p id="dsIntro"></p>
+  <div id="dsFilas" style="display:grid;gap:12px"></div>
+  <p id="dsErr" class="error" role="alert"></p>
+  <button id="btnDsGuardar" class="btn salida">Guardar y registrar mi salida</button>
+  <button id="btnDsCancelar" class="link">Todavía no me voy</button>
+</div></div>
+
+<!-- Quedó -->
+<div id="tListo" class="cubre" hidden><div class="caja listo" role="dialog" aria-labelledby="lTitulo">
+  <div class="palomita" aria-hidden="true">✓</div>
+  <h2 id="lTitulo"></h2>
+  <p class="que" id="lQue"></p>
+  <p id="lTxt" class="nota"></p>
+  <div class="duo"><button id="lDeshacer" class="btn sec">Deshacer</button><button id="lListo" class="btn primario">Listo</button></div>
+</div></div>
+
+<!-- Más opciones -->
+<div id="tMas" class="cubre" hidden><div class="caja mas">
+  <h2>Más opciones</h2>
+  <dl id="info"></dl>
+  <button id="btnEnviar" class="btn sec">Mandar ahora</button>
+  <button id="btnActualizar" class="btn sec">Actualizar la lista de personas</button>
+  <button id="btnDesvincular" class="link" style="color:var(--mal)">Desvincular esta tablet</button>
+  <button id="btnCerrarMas" class="btn primario">Cerrar</button>
+</div></div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="config.js"></script>
+<script src="jornada.js"></script>
+<script src="store.js"></script>
+<script src="tablet.js"></script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+{
+  "id": "./tablet.html",
+  "name": "Checador Hidropool · Tablet",
+  "short_name": "Checador tablet",
+  "description": "Tablet fija del sitio: cada quien checa con su NIP",
+  "lang": "es-MX",
+  "start_url": "./tablet.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#152362",
+  "theme_color": "#152362",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

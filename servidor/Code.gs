@@ -362,7 +362,7 @@ var Jornada = (function () {
    Los teléfonos no ven el Sheet: mandan sus checadas con una llave propia.
    ====================================================================== */
 // Permiso para adjuntar el Excel en el correo semanal: DriveApp.getFileById
-var VERSION_SERVIDOR = '1.2.0';
+var VERSION_SERVIDOR = '1.3.0';
 
 var H = {
   config: 'Config', sitios: 'Sitios', horarios: 'Horarios', personal: 'Personal',
@@ -373,17 +373,17 @@ var COLS = {
   'Config': ['Ajuste', 'Valor', 'Para qué sirve'],
   'Sitios': ['Sitio', 'Latitud', 'Longitud', 'Radio (m)', 'Notas'],
   'Horarios': ['Horario', 'Entrada', 'Salida', 'Desayuno (min)', 'Comida (min)', 'Aviso desayuno', 'Aviso comida', 'Notas'],
-  'Personal': ['Clave', 'Nombre', 'Equipo', 'Sitio', 'Horario', 'Días de descanso', 'Días por semana', 'Correo', 'Activo'],
-  'Teléfonos': ['Código', 'Clave', 'Nombre', 'Creado', 'Vence', 'Estado', 'Huella', 'Teléfono', 'Vinculado', 'Último contacto', 'Versión'],
-  'Checadas': ['ID', 'Clave', 'Nombre', 'Checada', 'Fecha', 'Hora', 'Hora del teléfono', 'Recibida', 'Ajuste reloj (min)', 'Latitud', 'Longitud', 'Precisión (m)', 'Sitio', 'Distancia (m)', 'En el sitio', 'Mapa', 'Llegó tarde al Sheet', 'tipo', 't', 'Anulada', 'Registrada después', 'Descansos no tomados'],
+  'Personal': ['Clave', 'Nombre', 'Equipo', 'Sitio', 'Horario', 'Días de descanso', 'Días por semana', 'Correo', 'Activo', 'NIP de la tablet'],
+  'Teléfonos': ['Código', 'Clave', 'Nombre', 'Creado', 'Vence', 'Estado', 'Huella', 'Teléfono', 'Vinculado', 'Último contacto', 'Versión', 'Tablet de'],
+  'Checadas': ['ID', 'Clave', 'Nombre', 'Checada', 'Fecha', 'Hora', 'Hora del teléfono', 'Recibida', 'Ajuste reloj (min)', 'Latitud', 'Longitud', 'Precisión (m)', 'Sitio', 'Distancia (m)', 'En el sitio', 'Mapa', 'Llegó tarde al Sheet', 'tipo', 't', 'Anulada', 'Registrada después', 'Descansos no tomados', 'Origen', 'Foto'],
   'Hoy': ['Clave', 'Nombre', 'Equipo', 'Cómo va', 'Desde', 'Entrada', 'Lugar', 'Mapa', 'Avisos'],
   'Días': ['Fecha', 'Clave', 'Nombre', 'Equipo', 'Código', 'Horas extra', 'Entrada', 'Salida', 'Horas en el trabajo', 'Desayuno (min)', 'Comida (min)', 'Retardo (min)', 'Horario', 'Sitios', 'Avisos'],
   'Semana': ['Clave', 'Nombre', 'Equipo', 'Días trabajados', 'Días con checador completo', 'Salidas sin registrar', 'Salidas registradas después', 'Descansos registrados al final del día', 'Descansos sin registrar', 'Dijo que no tomó descanso', 'Retardos', 'Reconocimiento']
 };
 // Columnas que se guardan como texto (0 = primera) para que Sheets no las convierta en fechas
 var TEXTO = {
-  'Config': [1], 'Horarios': [1, 2, 5, 6], 'Personal': [0, 5], 'Teléfonos': [0, 1, 3, 4, 8, 9, 10],
-  'Checadas': [0, 4, 5, 6, 7, 19], 'Hoy': [4, 5], 'Días': [0, 1, 6, 7], 'Semana': [0]
+  'Config': [1], 'Horarios': [1, 2, 5, 6], 'Personal': [0, 5, 9], 'Teléfonos': [0, 1, 3, 4, 8, 9, 10, 11],
+  'Checadas': [0, 4, 5, 6, 7, 19, 22], 'Hoy': [4, 5], 'Días': [0, 1, 6, 7], 'Semana': [0]
 };
 var FILA_ENCABEZADO = { 'Días': 3, 'Semana': 3 };
 
@@ -499,7 +499,7 @@ function leerPersonal_() {
       clave: String(r[0]).trim(), nombre: String(r[1]).trim(), equipo: String(r[2]).trim(),
       sitios: Jornada.opciones(r[3]), horarios: Jornada.opciones(r[4]),
       descanso: Jornada.parseDias(r[5]), diasSemana: n_(r[6], 0), correo: String(r[7]).trim(),
-      activo: !/^(no|baja|inactivo|0|false)\b/i.test(String(r[8]).trim())
+      activo: !/^(no|baja|inactivo|0|false)\b/i.test(String(r[8]).trim()), nip: String(r[9] || '').trim()
     };
   });
 }
@@ -539,6 +539,7 @@ function doPost(e) {
     if (req.accion === 'vincular') return json_(vincular_(req));
     if (req.accion === 'checadas') return json_(recibir_(req));
     if (req.accion === 'estado') return json_(estado_(req));
+    if (req.accion === 'tablet') return json_(estadoTablet_(req));
     return json_({ ok: false, error: 'accion', mensaje: 'Acción desconocida.' });
   } catch (err) {
     console.error(err && err.stack || err);
@@ -557,7 +558,7 @@ function vincular_(req) {
   if (frenoIntentos_(false) >= 30) return { ok: false, error: 'codigo', mensaje: 'Demasiados intentos. Espera 10 minutos.' };
   var codigo = String(req.codigo || '').replace(/\D/g, '');
   if (codigo.length !== 6) { frenoIntentos_(true); return { ok: false, error: 'codigo', mensaje: 'El código tiene 6 números.' }; }
-  var cfg = leerConfig_(), sh = hoja_(H.tel), now = new Date(), token = null, clave = null;
+  var cfg = leerConfig_(), sh = hoja_(H.tel), now = new Date(), token = null, clave = null, tablet = '';
   var lock = LockService.getScriptLock(); lock.waitLock(25000);
   try {
     var v = filas_(H.tel, true), fila = -1;
@@ -565,18 +566,28 @@ function vincular_(req) {
     if (fila < 0) { frenoIntentos_(true); return { ok: false, error: 'codigo', mensaje: 'Ese código no existe. Revisa los números o pide uno nuevo a R.H.' }; }
     var r = v[fila];
     if (r[5] !== 'Pendiente') return { ok: false, error: 'codigo', mensaje: 'Ese código ya se usó. Pide uno nuevo a R.H.' };
+    // Un código de tablet no sirve en un teléfono ni al revés (y no se gasta)
+    var esTablet = !!String(r[11] || '').trim();
+    if (req.tipo === 'tablet' && !esTablet) return { ok: false, error: 'codigo', mensaje: 'Ese código es para el teléfono de una persona. Para la tablet, genera uno con «Vincular la tablet de un sitio».' };
+    if (req.tipo !== 'tablet' && esTablet) return { ok: false, error: 'codigo', mensaje: 'Ese código es para la tablet del sitio: ábrelo en la tablet.' };
     var vence = fechaHora_(r[4], cfg.offsetMin);
     if (vence && vence.getTime() < now.getTime()) {
       sh.getRange(fila + 2, 6).setValue('Vencido');
       return { ok: false, error: 'codigo', mensaje: 'Ese código ya venció. Pide uno nuevo a R.H.' };
     }
-    clave = String(r[1]);
+    clave = String(r[1]); tablet = String(r[11] || '').trim();
     token = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
-    v.forEach(function (x, j) { if (String(x[1]) === clave && x[5] === 'Activo') sh.getRange(j + 2, 6).setValue('Reemplazado'); });
+    // El vínculo anterior de la misma persona (o la tablet anterior del mismo sitio) deja de servir
+    v.forEach(function (x, j) {
+      if (x[5] !== 'Activo') return;
+      var otraTablet = String(x[11] || '').trim();
+      if (tablet ? otraTablet === tablet : (!otraTablet && String(x[1]) === clave)) sh.getRange(j + 2, 6).setValue('Reemplazado');
+    });
     var ahora = fmt_(now, cfg.tz, 'yyyy-MM-dd HH:mm');
     sh.getRange(fila + 2, 9, 1, 3).setNumberFormat('@');
     sh.getRange(fila + 2, 6, 1, 6).setValues([['Activo', huella_(token), limpio_(req.dispositivo), ahora, ahora, limpio_(req.version)]]);
   } finally { lock.releaseLock(); }
+  if (tablet) return { ok: true, token: token, tablet: datosTablet_(tablet), serverTime: Date.now() };
   var emp = leerPersonal_().filter(function (x) { return x.clave === clave; })[0];
   if (!emp) return { ok: false, error: 'codigo', mensaje: 'La persona de ese código ya no está en Personal.' };
   return { ok: true, token: token, perfil: perfil_(emp, leerSitios_(), leerHorarios_()), hoy: recientes_(clave), serverTime: Date.now() };
@@ -589,7 +600,7 @@ function auth_(token, version) {
     if (v[i][6] === h) {
       if (v[i][5] !== 'Activo') return null;
       try { hoja_(H.tel).getRange(i + 2, 10, 1, 2).setValues([[fmt_(new Date(), cfg.tz, 'yyyy-MM-dd HH:mm'), limpio_(version)]]); } catch (e) { /* no importa */ }
-      return { clave: String(v[i][1]) };
+      return { clave: String(v[i][1]), tablet: String(v[i][11] || '').trim() };
     }
   }
   return null;
@@ -597,12 +608,21 @@ function auth_(token, version) {
 function sinLlave_() { return { ok: false, error: 'token', mensaje: 'Este teléfono ya no está vinculado. Pide un código nuevo a R.H.' }; }
 
 function recibir_(req) {
-  var cfg = leerConfig_(), tz = cfg.tz, filas = [], recibidas = [], p = null;
+  var cfg = leerConfig_(), tz = cfg.tz, filas = [], recibidas = [], p = null, anuladas = 0;
   var lock = LockService.getScriptLock(); lock.waitLock(25000);
   try {
     var a = auth_(req.token, req.version); if (!a) return sinLlave_();
-    var emp = leerPersonal_().filter(function (x) { return x.clave === a.clave; })[0]; if (!emp) return sinLlave_();
-    p = perfil_(emp, leerSitios_(), leerHorarios_());
+    var personal = leerPersonal_(), sitios = leerSitios_(), horarios = leerHorarios_(), empDe;
+    if (a.tablet) {
+      // La tablet de un sitio checa por varias personas: cada checada trae la clave de quien puso su NIP
+      var mapa = {}; personal.forEach(function (x) { mapa[x.clave] = x; });
+      empDe = function (c) { return mapa[String(c && c.clave || '')] || null; };
+    } else {
+      var emp = personal.filter(function (x) { return x.clave === a.clave; })[0]; if (!emp) return sinLlave_();
+      p = perfil_(emp, sitios, horarios);
+      empDe = function () { return emp; };
+    }
+    var perfiles = {}, perfilDe = function (e) { return perfiles[e.clave] || (perfiles[e.clave] = perfil_(e, sitios, horarios)); };
     var now = Date.now(), enviado = Number(req.enviadoEn);
     var delta = isFinite(enviado) && enviado > 0 ? now - enviado : 0;
     var corrige = Math.abs(delta) > 120000; // más de 2 min de diferencia: el reloj del teléfono está mal
@@ -611,8 +631,9 @@ function recibir_(req) {
       var id = String(c && c.id || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64);
       if (!id) return;
       recibidas.push(id);
-      // "Deshacer" en el teléfono: la checada se queda en el Sheet, marcada como anulada
-      if (c.tipo === 'ANULAR') { var ref = String(c.ref || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64); if (ref) anular.push(ref); return; }
+      var e = empDe(c); if (!e) return; // clave que ya no existe: se da por recibida para que la tablet no reintente siempre
+      // "Deshacer": la checada se queda en el Sheet, marcada como anulada
+      if (c.tipo === 'ANULAR') { var ref = String(c.ref || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64); if (ref) anular.push({ ref: ref, clave: e.clave }); return; }
       if (ya[id] || !Jornada.TIPOS[c.tipo] || !isFinite(Number(c.t))) return;
       // Salida o descanso que la persona registró después (la hora la dio ella): no se corrige el reloj
       var desp = c.despues === true && ['S', 'DI', 'DF', 'CI', 'CF'].indexOf(c.tipo) >= 0;
@@ -621,28 +642,113 @@ function recibir_(req) {
       ya[id] = 1;
       var tTel = Number(c.t), t = corrige && !desp ? tTel + delta : tTel;
       var lat = n_(c.lat, null), lng = n_(c.lng, null), acc = n_(c.acc, 0);
-      var hayPos = lat !== null && lng !== null && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
-      var sc = hayPos ? Jornada.sitioCercano({ lat: lat, lng: lng, acc: acc }, p.sitios) : null;
+      var hayPos = !a.tablet && lat !== null && lng !== null && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+      var sc = hayPos ? Jornada.sitioCercano({ lat: lat, lng: lng, acc: acc }, perfilDe(e).sitios) : null;
+      var foto = '';
+      if (a.tablet && c.foto) {
+        var url = guardarFoto_(c.foto, fmt_(new Date(t), tz, 'yyyy-MM-dd HH-mm') + ' ' + e.clave + ' ' + e.nombre + ' ' + Jornada.TIPOS[c.tipo] + '.jpg');
+        foto = url ? '=HYPERLINK("' + url + '","Ver foto")' : 'No se guardó';
+      } else if (a.tablet) foto = 'Sin foto';
       filas.push([
-        id, emp.clave, emp.nombre, Jornada.TIPOS[c.tipo],
+        id, e.clave, e.nombre, Jornada.TIPOS[c.tipo],
         fmt_(new Date(t), tz, 'yyyy-MM-dd'), fmt_(new Date(t), tz, 'HH:mm:ss'), fmt_(new Date(tTel), tz, 'HH:mm:ss'),
         fmt_(new Date(now), tz, 'yyyy-MM-dd HH:mm:ss'), corrige ? Math.round(delta / 60000) : 0,
         hayPos ? lat : '', hayPos ? lng : '', hayPos ? Math.round(acc) : '',
-        sc ? sc.nombre : '', sc ? sc.dist : '', sc ? (sc.dentro ? 'Sí' : 'No') : (hayPos ? '—' : 'Sin GPS'),
+        // La tablet está fija en su sitio
+        a.tablet ? a.tablet : (sc ? sc.nombre : ''), sc ? sc.dist : '', a.tablet ? 'Sí' : (sc ? (sc.dentro ? 'Sí' : 'No') : (hayPos ? '—' : 'Sin GPS')),
         hayPos ? '=HYPERLINK("https://www.google.com/maps?q=' + lat + ',' + lng + '","Ver mapa")' : '',
-        now - t > 10 * 60000 ? 'Sí' : 'No', c.tipo, t, '', desp ? 'Sí' : '', noTomo.join(', ')
+        now - t > 10 * 60000 ? 'Sí' : 'No', c.tipo, t, '', desp ? 'Sí' : '', noTomo.join(', '),
+        a.tablet ? 'Tablet ' + a.tablet : 'Teléfono', foto
       ]);
     });
-    var marcaAnulada = fmt_(new Date(now), tz, 'yyyy-MM-dd HH:mm:ss'), ai = col_('Checadas', 'Anulada'), anuladas = 0;
-    anular.forEach(function (ref) {
-      var f = filas.filter(function (r) { return r[0] === ref; })[0];
-      if (f) { if (!f[ai]) { f[ai] = marcaAnulada; anuladas++; } ref = null; }
-      if (ref) anuladas += marcarAnulada_(sh, ref, emp.clave, marcaAnulada);
+    var marcaAnulada = fmt_(new Date(now), tz, 'yyyy-MM-dd HH:mm:ss'), ai = col_('Checadas', 'Anulada');
+    anular.forEach(function (x) {
+      var f = filas.filter(function (r) { return r[0] === x.ref; })[0];
+      if (f) { if (!f[ai] && f[1] === x.clave) { f[ai] = marcaAnulada; anuladas++; } return; }
+      anuladas += marcarAnulada_(sh, x.ref, x.clave, marcaAnulada);
     });
     if (filas.length) escribir_(sh, sh.getLastRow() + 1, filas, TEXTO['Checadas']);
   } finally { lock.releaseLock(); }
   if (filas.length || anuladas) { try { actualizarHoy_(); } catch (e) { console.error(e); } }
   return { ok: true, recibidas: recibidas, guardadas: filas.length, perfil: p, serverTime: Date.now() };
+}
+
+/* ------------------------- Tablet fija de un sitio ------------------------- */
+// Sal para que la tablet guarde los NIP sin tenerlos a la vista
+function salTablet_() {
+  var pr = PropertiesService.getScriptProperties(), s = pr.getProperty('SAL_TABLET');
+  if (!s) { s = Utilities.getUuid().replace(/-/g, ''); pr.setProperty('SAL_TABLET', s); }
+  return s;
+}
+function personasSitio_(sitio, personal) {
+  return (personal || leerPersonal_()).filter(function (e) { return e.activo && e.sitios.indexOf(sitio) >= 0; });
+}
+function datosTablet_(sitio) {
+  var sitios = leerSitios_(), horarios = leerHorarios_(), sal = salTablet_();
+  var gente = personasSitio_(sitio);
+  var hoy = recientesVarios_(gente.map(function (e) { return e.clave; }), 8 * 24);
+  return {
+    sitio: sitio, sal: sal,
+    personas: gente.map(function (e) {
+      var p = perfil_(e, sitios, horarios);
+      return { clave: e.clave, nombre: e.nombre, equipo: e.equipo, horarios: p.horarios, nipH: /^\d{4}$/.test(e.nip) ? huella_(sal + ':' + e.clave + ':' + e.nip) : '', hoy: hoy[e.clave] || [] };
+    }).sort(function (x, y) { return x.nombre.localeCompare(y.nombre, 'es'); })
+  };
+}
+function estadoTablet_(req) {
+  var a = auth_(req.token, req.version); if (!a || !a.tablet) return sinLlave_();
+  return { ok: true, tablet: datosTablet_(a.tablet), serverTime: Date.now() };
+}
+// Checadas de varias personas en las últimas horas (las anuladas no)
+function recientesVarios_(claves, horas) {
+  var o = {}, quiere = {}; claves.forEach(function (k) { quiere[k] = 1; o[k] = []; });
+  var sh = hoja_(H.checadas), last = sh.getLastRow(); if (last < 2) return o;
+  var ini = Math.max(2, last - 6000 + 1), desde = Date.now() - horas * 3600000;
+  var ci = col_('Checadas', 'Clave'), ti = col_('Checadas', 'tipo'), tt = col_('Checadas', 't'), an = col_('Checadas', 'Anulada');
+  sh.getRange(ini, 1, last - ini + 1, COLS['Checadas'].length).getValues().forEach(function (r) {
+    var k = String(r[ci]); if (!quiere[k] || !(Number(r[tt]) >= desde) || String(r[an])) return;
+    o[k].push({ id: String(r[0]), tipo: String(r[ti]), t: Number(r[tt]) });
+  });
+  return o;
+}
+// Fotos de la tablet: en una carpeta del Drive de la cuenta dueña del Sheet
+function carpetaFotos_() {
+  var pr = PropertiesService.getScriptProperties(), id = pr.getProperty('FOTOS_ID');
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) { /* se creó otra */ } }
+  var f = DriveApp.createFolder('Checador HPV · Fotos de la tablet');
+  pr.setProperty('FOTOS_ID', f.getId());
+  return f;
+}
+function guardarFoto_(dataUrl, nombre) {
+  var m = String(dataUrl || '').match(/^data:image\/jpeg;base64,([A-Za-z0-9+\/=]+)$/);
+  if (!m || m[1].length > 400000) return '';
+  try {
+    var blob = Utilities.newBlob(Utilities.base64Decode(m[1]), 'image/jpeg', limpio_(nombre).replace(/[\/\\]/g, '-'));
+    return carpetaFotos_().createFile(blob).getUrl();
+  } catch (e) { console.error(e); return ''; }
+}
+// NIP de 4 números para la tablet (ni 0000 ni 1234)
+function nipValido_(s) { return /^\d{4}$/.test(s) && !/^(\d)\1{3}$/.test(s) && '0123456789'.indexOf(s) < 0 && '9876543210'.indexOf(s) < 0; }
+function sitiosConTablet_() {
+  var o = {};
+  filas_(H.tel, true).forEach(function (r) { var t = String(r[11] || '').trim(); if (t && (r[5] === 'Activo' || r[5] === 'Pendiente')) o[t] = 1; });
+  return o;
+}
+// Pone NIP a quien no tiene, entre las personas activas de los sitios indicados
+function asignarNips_(sitiosObj) {
+  var sh = hoja_(H.personal), fh = FILA_ENCABEZADO[H.personal] || 1, v = filas_(H.personal, true), ci = col_('Personal', 'NIP de la tablet'), usados = {}, n = 0;
+  var personal = leerPersonal_(), porClave = {}; personal.forEach(function (e) { porClave[e.clave] = e; });
+  v.forEach(function (r) { var x = String(r[ci]).trim(); if (x) usados[x] = 1; });
+  v.forEach(function (r, i) {
+    var e = porClave[String(r[0]).trim()];
+    if (!e || !e.activo || String(r[ci]).trim()) return;
+    if (!e.sitios.some(function (s) { return sitiosObj[s]; })) return;
+    var nip, vueltas = 0;
+    do { nip = ('000' + Math.floor(Math.random() * 10000)).slice(-4); vueltas++; } while ((!nipValido_(nip) || usados[nip]) && vueltas < 500);
+    usados[nip] = 1;
+    sh.getRange(fh + 1 + i, ci + 1).setNumberFormat('@').setValue(nip); n++;
+  });
+  return n;
 }
 
 // Marca como anulada una checada ya guardada (solo si es de la misma persona y no estaba anulada)
@@ -881,6 +987,8 @@ function exportarDias_(nombre) {
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Checador HPV')
     .addItem('Vincular un teléfono', 'menuVincular')
+    .addItem('Vincular la tablet de un sitio', 'menuTablet')
+    .addItem('Poner NIP a quien le falte', 'menuNips')
     .addItem('Calcular una semana', 'menuSemana')
     .addItem('Mandar el resumen de la semana pasada', 'menuResumen')
     .addItem('Ver salidas pendientes de hoy', 'menuSalidas')
@@ -915,7 +1023,7 @@ function menuResumen() {
 }
 
 function revisarConfig_() {
-  var cfg = leerConfig_(), sitios = leerSitios_(), horarios = leerHorarios_(), faltas = [], bien = [];
+  var cfg = leerConfig_(), sitios = leerSitios_(), horarios = leerHorarios_(), faltas = [], bien = [], conTablet = sitiosConTablet_();
   if (!cfg.appUrl) faltas.push('Config: falta la dirección de la app.');
   if (!cfg.serverUrl && !urlServicio_()) faltas.push('Config: falta la dirección del servidor (/exec).');
   if (!cfg.correos.length) faltas.push('Config: no hay correos para el resumen semanal.');
@@ -925,7 +1033,9 @@ function revisarConfig_() {
     e.sitios.forEach(function (s) { if (!sitios[s]) faltas.push('Personal: el sitio "' + s + '" de ' + e.nombre + ' no está en Sitios.'); });
     e.horarios.forEach(function (h) { if (!horarios[h]) faltas.push('Personal: el horario "' + h + '" de ' + e.nombre + ' no está en Horarios.'); });
     if (!e.horarios.length && e.diasSemana) faltas.push('Personal: ' + e.nombre + ' no tiene horario (no se calculan retardos ni extras).');
+    if (e.sitios.some(function (x) { return conTablet[x]; }) && !/^\d{4}$/.test(e.nip)) faltas.push('Personal: ' + e.nombre + ' no tiene NIP para la tablet (usa Poner NIP a quien le falte).');
   });
+  Object.keys(conTablet).forEach(function (x) { bien.push('Hay tablet vinculada (o con código) en ' + x + '.'); });
   var trig = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'enviarResumenSemanal'; });
   if (!trig) faltas.push('No está programado el correo de los lunes: usa Instalar o reparar.'); else bien.push('El correo de los lunes está programado.');
   var trs = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'avisarSalidasPendientes'; });
@@ -956,7 +1066,7 @@ function generarCodigo(clave) {
     filas_(H.tel, true).forEach(function (r) { usados[String(r[0])] = 1; });
     do { code = String(100000 + Math.floor(Math.random() * 900000)); } while (usados[code]);
     var now = new Date(), vence = new Date(now.getTime() + cfg.horasCodigo * 3600000);
-    escribir_(sh, sh.getLastRow() + 1, [[code, emp.clave, emp.nombre, fmt_(now, cfg.tz, 'yyyy-MM-dd HH:mm'), fmt_(vence, cfg.tz, 'yyyy-MM-dd HH:mm'), 'Pendiente', '', '', '', '', '']], TEXTO['Teléfonos']);
+    escribir_(sh, sh.getLastRow() + 1, [[code, emp.clave, emp.nombre, fmt_(now, cfg.tz, 'yyyy-MM-dd HH:mm'), fmt_(vence, cfg.tz, 'yyyy-MM-dd HH:mm'), 'Pendiente', '', '', '', '', '', '']], TEXTO['Teléfonos']);
   } finally { lock.releaseLock(); }
   var server = cfg.serverUrl || urlServicio_();
   var app = cfg.appUrl.replace(/#.*$/, '');
@@ -993,6 +1103,67 @@ function htmlVincular_(personas) {
   'var m=txt("textarea");m.readOnly=true;m.value=msg(r);o.appendChild(m);' +
   'var cb=txt("button","sec");cb.textContent="Copiar mensaje";cb.onclick=function(){m.focus();m.select();var ok=false;try{ok=document.execCommand("copy");}catch(e){}cb.textContent=ok?"Copiado ✓ Pégalo en WhatsApp":"Selecciona el mensaje y cópialo";};o.appendChild(cb);' +
   '}).withFailureHandler(function(e){b.disabled=false;b.textContent="Generar código";var o=document.getElementById("out");o.innerHTML="";var f=txt("p","err");f.textContent=e.message||String(e);o.appendChild(f);}).generarCodigo(s.value);};' +
+  '</script></body></html>';
+}
+
+/* ------------------------ Vincular la tablet de un sitio ------------------------ */
+function menuTablet() {
+  var sitios = Object.keys(leerSitios_()).filter(function (k) { return leerSitios_()[k].listo; });
+  var html = HtmlService.createHtmlOutput(htmlTablet_(sitios)).setWidth(440).setHeight(660);
+  SpreadsheetApp.getUi().showModalDialog(html, 'Vincular la tablet de un sitio');
+}
+function generarCodigoTablet(sitio) {
+  sitio = String(sitio || '').trim();
+  if (!leerSitios_()[sitio]) throw new Error('El sitio "' + sitio + '" no está en la hoja Sitios.');
+  var cfg = leerConfig_(), sh = hoja_(H.tel), code;
+  var lock = LockService.getScriptLock(); lock.waitLock(25000);
+  try {
+    var usados = {};
+    filas_(H.tel, true).forEach(function (r) { usados[String(r[0])] = 1; });
+    do { code = String(100000 + Math.floor(Math.random() * 900000)); } while (usados[code]);
+    var now = new Date(), vence = new Date(now.getTime() + cfg.horasCodigo * 3600000);
+    escribir_(sh, sh.getLastRow() + 1, [[code, 'TABLET', 'Tablet · ' + sitio, fmt_(now, cfg.tz, 'yyyy-MM-dd HH:mm'), fmt_(vence, cfg.tz, 'yyyy-MM-dd HH:mm'), 'Pendiente', '', '', '', '', '', sitio]], TEXTO['Teléfonos']);
+  } finally { lock.releaseLock(); }
+  var o = {}; o[sitio] = 1;
+  var nuevos = asignarNips_(o), gente = personasSitio_(sitio);
+  var server = cfg.serverUrl || urlServicio_();
+  var base = cfg.appUrl.replace(/#.*$/, '').replace(/\?.*$/, '').replace(/[^\/]*$/, '');
+  return {
+    codigo: code, sitio: sitio, vence: fmt_(vence, cfg.tz, "dd/MM 'a las' HH:mm"), personas: gente.length, nipsNuevos: nuevos,
+    sinNip: gente.filter(function (e) { return !/^\d{4}$/.test(e.nip); }).length,
+    direccion: base ? base.replace(/^https?:\/\//, '') + 'tablet.html' : '',
+    link: base && server ? base + 'tablet.html#v=' + code + '&s=' + encodeURIComponent(server) : '',
+    falta: !base ? 'Falta la dirección de la app en Config.' : (!server ? 'Falta la dirección del servidor en Config.' : '')
+  };
+}
+function menuNips() {
+  var ui = SpreadsheetApp.getUi(), sitios = sitiosConTablet_();
+  if (!Object.keys(sitios).length) { ui.alert('Todavía no hay tablet', 'Primero vincula la tablet de un sitio. Al hacerlo, cada persona de ese sitio recibe su NIP.', ui.ButtonSet.OK); return; }
+  var n = asignarNips_(sitios);
+  ui.alert('NIP de la tablet', (n ? 'Se puso NIP a ' + n + (n === 1 ? ' persona' : ' personas') + '.' : 'Todos ya tenían NIP.') +
+    '\n\nEstán en la hoja Personal, columna «NIP de la tablet». Díselo a cada quien en persona o por mensaje privado, nunca en un grupo. Si alguien lo olvida o lo comparte, borra su NIP y vuelve a usar esta opción.', ui.ButtonSet.OK);
+}
+function htmlTablet_(sitios) {
+  var datos = JSON.stringify(sitios).replace(/</g, '\\u003c');
+  return '<!DOCTYPE html><html><head><base target="_top"><meta charset="utf-8">' +
+  '<style>body{font:15px/1.45 Arial,sans-serif;color:#1b2440;margin:0;padding:4px 6px}label{font-weight:bold;display:block;margin:8px 0 4px}' +
+  'select,button{font:inherit;width:100%;padding:10px;border-radius:8px;border:1px solid #b9c3dc}button{background:#152362;color:#fff;border:0;margin-top:10px;cursor:pointer}' +
+  'button:disabled{opacity:.6}.code{font:bold 44px/1 Arial;letter-spacing:6px;color:#152362;text-align:center;margin:14px 0 4px}.muted{color:#5b6684;font-size:13px}' +
+  '#qr{display:flex;justify-content:center;margin:12px 0}#qr img,#qr canvas{width:200px;height:200px}.err{color:#b3261e}ol{padding-left:20px;margin:8px 0}li{margin:4px 0}.nota{background:#fff4e5;border-radius:8px;padding:8px 10px;margin-top:10px}</style>' +
+  '<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script></head><body>' +
+  '<label for="p">¿En qué sitio va la tablet?</label><select id="p"></select>' +
+  '<button id="go">Generar código de la tablet</button><div id="out"></div>' +
+  '<script>var S=' + datos + ';var s=document.getElementById("p");' +
+  'S.forEach(function(x){var o=document.createElement("option");o.value=x;o.textContent=x;s.appendChild(o);});' +
+  'function txt(t,c){var e=document.createElement(t);if(c)e.className=c;return e;}' +
+  'document.getElementById("go").onclick=function(){var b=this;b.disabled=true;b.textContent="Generando…";' +
+  'google.script.run.withSuccessHandler(function(r){b.disabled=false;b.textContent="Generar otro código";var o=document.getElementById("out");o.innerHTML="";' +
+  'var c=txt("div","code");c.textContent=r.codigo;o.appendChild(c);var v=txt("div","muted");v.style.textAlign="center";v.textContent="Tablet de "+r.sitio+" · sirve una vez, hasta el "+r.vence;o.appendChild(v);' +
+  'if(r.falta){var f=txt("p","err");f.textContent=r.falta;o.appendChild(f);return;}' +
+  'var q=txt("div");q.id="qr";o.appendChild(q);try{new QRCode(q,{text:r.link,width:200,height:200,correctLevel:QRCode.CorrectLevel.M});}catch(e){q.textContent="(No cargó el QR)";}' +
+  'var ol=txt("ol");["En la tablet, abre la cámara y apunta al QR, o abre Chrome y escribe "+r.direccion+" (ahí escribe el código).","Toca Vincular y permite la Cámara (la tablet toma una foto cada vez que alguien checa).","En Chrome toca ⋮ → Instalar app (o Agregar a pantalla principal) y abre el ícono.","Fija la pantalla para que nadie salga del checador: Ajustes → Seguridad → Fijar aplicaciones."].forEach(function(t){var li=txt("li");li.textContent=t;ol.appendChild(li);});o.appendChild(ol);' +
+  'var n=txt("p","nota");n.textContent=r.personas+" personas de "+r.sitio+" aparecerán en la tablet."+(r.nipsNuevos?" Se puso NIP a "+r.nipsNuevos+".":"")+(r.sinNip?" "+r.sinNip+" siguen sin NIP.":"")+" Los NIP están en la hoja Personal, columna «NIP de la tablet»: díselo a cada quien en persona o por mensaje privado, nunca en un grupo.";o.appendChild(n);' +
+  '}).withFailureHandler(function(e){b.disabled=false;b.textContent="Generar código de la tablet";var o=document.getElementById("out");o.innerHTML="";var f=txt("p","err");f.textContent=e.message||String(e);o.appendChild(f);}).generarCodigoTablet(s.value);};' +
   '</script></body></html>';
 }
 

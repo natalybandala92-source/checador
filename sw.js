@@ -1,7 +1,8 @@
-/* Service worker del Checador HPV: hace que la app abra sin internet y manda las checadas pendientes. (v1.2.0) */
+/* Service worker del Checador HPV: hace que la app abra sin internet y manda las checadas pendientes. (v1.3.0) */
 importScripts('store.js');
 var CACHE = 'checador-hpv-' + APP_VERSION;
 var ARCHIVOS = ['./', 'index.html', 'app.js', 'store.js', 'jornada.js', 'config.js', 'manifest.webmanifest',
+  'tablet.html', 'tablet.js', 'tablet.webmanifest',
   'icon-192.png', 'icon-512.png', 'icon-maskable.png',
   'fonts/oswald-500.woff2', 'fonts/oswald-600.woff2', 'fonts/opensans-400.woff2', 'fonts/opensans-600.woff2', 'fonts/opensans-700.woff2'];
 
@@ -28,7 +29,7 @@ self.addEventListener('fetch', function (e) {
       if (hit) { e.waitUntil(red); return hit; }
       return red.then(function (r) {
         if (r) return r;
-        if (req.mode === 'navigate') return c.match('index.html');
+        if (req.mode === 'navigate') return c.match(/tablet\.html$/.test(url.pathname) ? 'tablet.html' : 'index.html');
         return new Response('', { status: 504 });
       });
     });
@@ -38,20 +39,21 @@ self.addEventListener('fetch', function (e) {
 // El teléfono recuperó señal: manda lo pendiente aunque la app esté cerrada
 self.addEventListener('sync', function (e) {
   if (e.tag !== 'enviar-checadas') return;
-  e.waitUntil(HPVStore.enviar().then(function (r) {
-    if (!r.ok && r.error !== 'token' && r.error !== 'sin-vincular') throw new Error('reintentar');
-    return avisarPaginas(r);
+  e.waitUntil(Promise.all([HPVStore.enviar(), HPVTablet.enviar()]).then(function (rs) {
+    rs.forEach(function (r) { if (!r.ok && r.error !== 'token' && r.error !== 'sin-vincular') throw new Error('reintentar'); });
+    return avisarPaginas(rs[0]).then(function () { return avisarPaginas(rs[1], 'tablet'); });
   }));
 });
 
-function avisarPaginas(r) {
+function avisarPaginas(r, de) {
   return self.clients.matchAll({ includeUncontrolled: true }).then(function (cs) {
-    cs.forEach(function (c) { c.postMessage({ tipo: 'enviado', r: r }); });
+    cs.forEach(function (c) { c.postMessage({ tipo: de === 'tablet' ? 'enviado-tablet' : 'enviado', r: r }); });
   });
 }
 
 self.addEventListener('message', function (e) {
   if (e.data && e.data.tipo === 'enviar') e.waitUntil(HPVStore.enviar().then(avisarPaginas, function () {}));
+  if (e.data && e.data.tipo === 'enviar-tablet') e.waitUntil(HPVTablet.enviar().then(function (r) { return avisarPaginas(r, 'tablet'); }, function () {}));
 });
 
 self.addEventListener('notificationclick', function (e) {
