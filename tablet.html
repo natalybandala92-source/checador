@@ -138,10 +138,16 @@ label{font-weight:700}
 <section id="tPermisos" hidden>
   <div class="contenido">
     <h1 id="hola">Tablet lista</h1>
-    <p>Tres pasos para dejarla en la pared:</p>
+    <p id="pasosTxt">Tres pasos para dejarla en la pared:</p>
     <div class="paso"><p><b>Cámara</b><br>Toma una foto cada vez que alguien checa, para que nadie cheque por otro.</p><button id="permCam" class="btn sec">Permitir</button><span id="okCam" class="hecho" hidden>Listo ✓</span></div>
     <div class="paso" id="pasoInstalar"><p><b>Ícono en la pantalla</b><br>Para que abra a pantalla completa.</p><button id="permInst" class="btn sec">Instalar</button><span id="okInst" class="hecho" hidden>Listo ✓</span></div>
-    <div class="paso"><p><b>Fijar la pantalla</b><br>Ajustes → Seguridad → Fijar aplicaciones (o «Anclar ventanas» en Samsung). Luego abre el checador, toca el botón de recientes y elige Fijar.</p></div>
+    <div class="paso" id="pasoFijar"><p><b>Fijar la pantalla</b><br>Ajustes → Seguridad → Fijar aplicaciones (o «Anclar ventanas» en Samsung). Luego abre el checador, toca el botón de recientes y elige Fijar.</p></div>
+    <div id="pasosIpad" hidden>
+      <p class="nota" style="margin-bottom:12px">En iPad el checador se usa aquí en Safari: no lo agregues a la pantalla de inicio.</p>
+      <div class="paso" style="margin-bottom:12px"><p><b>Cámara sin preguntar</b><br>Toca <b>aA</b> (a la izquierda de la dirección) → Configuración del sitio web → Cámara: <b>Permitir</b>.</p></div>
+      <div class="paso" style="margin-bottom:12px"><p><b>Pantalla siempre encendida</b><br>Ajustes → Pantalla y brillo → Bloqueo automático: <b>Nunca</b>.</p></div>
+      <div class="paso"><p><b>Acceso Guiado</b> (para que nadie salga del checador)<br>Ajustes → Accesibilidad → Acceso Guiado: actívalo y pon un código. Luego, aquí en Safari, presiona 3 veces el botón superior (o el de inicio) y toca Iniciar.</p></div>
+    </div>
     <button id="btnEmpezar" class="btn primario grande">Empezar</button>
   </div>
 </section>

@@ -427,6 +427,7 @@
     $('#vVer').textContent = 'Versión ' + APP_VERSION;
     if (cfg && cfg.tablet && !cfg.revocado) $('#vTxt').textContent = 'Esta tablet es de ' + cfg.tablet.sitio + '. Si vinculas otro código, quedará para el sitio de ese código.';
     else if (h && h.v) $('#vTxt').textContent = 'El código ya está escrito. Toca Vincular.';
+    if (esIOS() && esApp()) $('#vTxt').textContent = 'En iPad el checador se usa en Safari, no desde un ícono de inicio. Abre Safari, escanea el QR y vincúlala ahí.';
   }
   async function vincular() {
     var err = $('#vErr'), btn = $('#btnVincular'), codigo = $('#codigo').value.replace(/\D/g, '');
@@ -448,9 +449,19 @@
       err.textContent = 'No hubo conexión con el servidor. Revisa el wifi e intenta otra vez.';
     } finally { btn.disabled = false; btn.textContent = 'Vincular'; }
   }
+  // iPad (que se presenta como Mac con pantalla táctil) o iPhone
+  function esIOS() { return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+  function esApp() { return navigator.standalone === true || !!(window.matchMedia && matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches); }
   function mostrarPermisos() {
     mostrar('tPermisos');
     $('#hola').textContent = 'Tablet de ' + cfg.tablet.sitio + ' lista';
+    if (esIOS()) {
+      // En iPad, desde Safari: la cámara de las apps de inicio falla y vuelve a pedir permiso
+      $('#pasoInstalar').hidden = true; $('#pasoFijar').hidden = true; $('#pasosIpad').hidden = false;
+      $('#pasosTxt').textContent = 'Para dejarla en la pared:';
+      if (navigator.permissions) navigator.permissions.query({ name: 'camera' }).then(function (st) { if (st.state === 'granted') { $('#permCam').hidden = true; $('#okCam').hidden = false; } }).catch(function () {});
+      return;
+    }
     if (navigator.permissions) navigator.permissions.query({ name: 'camera' }).then(function (s) { if (s.state === 'granted') { $('#permCam').hidden = true; $('#okCam').hidden = false; } }).catch(function () {});
     var app = window.matchMedia && matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
     $('#pasoInstalar').hidden = !instalarEvt && !app;
